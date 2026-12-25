@@ -30,13 +30,13 @@ struct HapticPrimaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .padding(.vertical, 10)
+            .padding(.vertical, 14)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity)
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                Capsule()
                     .fill(tint)
-                    .shadow(color: tint.opacity(configuration.isPressed ? 0.45 : 0.28),
+                    .shadow(color: .black.opacity(configuration.isPressed ? 0.45 : 0.28),
                             radius: configuration.isPressed ? 10 : 6,
                             y: configuration.isPressed ? 3 : 2)
             )
@@ -53,14 +53,32 @@ struct HapticPrimaryButtonStyle: ButtonStyle {
     }
 }
 
+/// Quiet circular button flanking the primary control.
+struct RoundIconButtonStyle: ButtonStyle {
+    @State private var hovering = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(hovering ? .primary : .secondary)
+            .frame(width: 42, height: 42)
+            .background(Circle().fill(Color.white.opacity(hovering ? 0.10 : 0.05)))
+            .overlay(Circle().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+            .contentShape(Circle())
+            .scaleEffect(configuration.isPressed ? 0.92 : 1.0)
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.15), value: hovering)
+            .animation(.breaksQuick, value: configuration.isPressed)
+    }
+}
+
 struct ToolbarIconStyle: ButtonStyle {
     @State private var hovering = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .frame(width: 26, height: 26)
+            .frame(width: 30, height: 30)
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color.secondary.opacity(hovering ? 0.14 : 0))
+                Circle()
+                    .fill(Color.white.opacity(hovering ? 0.14 : 0.05))
             )
             .scaleEffect(configuration.isPressed ? 0.92 : 1.0)
             .onHover { hovering = $0 }

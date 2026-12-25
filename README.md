@@ -25,6 +25,8 @@ I built Breaks because every other timer either nagged me too much, hid in a Doc
 - A focus journal that's actually useful. Pick a focus for the day, label each block, mark it good, messy, or skipped. It's quick, takes one tap during the break, and adds up over the week.
 - **Breaks AI**, on-device. A weekly summary and a chat ("when did I focus best?", "which project took the most time?") backed by Apple Foundation Models. No servers, no telemetry, no API keys. Requires macOS 26 with Apple Intelligence enabled.
 - Per-project stats. Tap any project in the weekly review to see week / month / all-time minutes, a 7-day chart, and outcome breakdown.
+- Flow: a count-up timer that earns break time as you focus.
+- Tasks with project tags and estimated sessions.
 - Cycle templates. Six built-in presets — Pomodoro, 52/17, Deep Work, Flowtime (90/20), Ultradian, Quick — and you can still tune the durations yourself.
 - Markdown export. Dump your full focus journal to a `.md` file you choose. Daily blocks, outcomes, projects, totals.
 - Custom break suggestions. Edit the short/long break ideas, add your own, and cycle through them from the timer.
@@ -32,7 +34,7 @@ I built Breaks because every other timer either nagged me too much, hid in a Doc
 - Streaks with grace. Miss a day and you get a small per-week pause budget before the streak decays. Life happens.
 - Idle detection. If you walked away mid-session, Breaks notices and asks whether the time should still count.
 - Survives sleep. Close the lid, come back, the timer is still where it should be. It's driven by an `endDate` plus `NSWorkspace` sleep/wake notifications, so it doesn't drift.
-- Sandboxed and small. No analytics, no account, nothing leaves your machine. State lives in `UserDefaults`.
+- Sandboxed and small. No analytics, no account, nothing leaves your machine. State lives in `UserDefaults`, plus one local file for the focus history.
 
 ## Install
 
@@ -68,7 +70,7 @@ Requires a recent Xcode.
 
 ## Reset state
 
-Everything is in `UserDefaults` under the bundle ID. To wipe settings, history, and the journal in one go:
+Settings, daily counts and tasks are in `UserDefaults` under the bundle ID. Focus blocks are in `focus-log.json` in the app's Application Support folder, which this command does not touch. To wipe the rest:
 
 ```sh
 defaults delete com.gjinprelvukaj.Breaks
@@ -108,7 +110,7 @@ A few things worth flagging if you go editing:
 
 - **Tick decoupling.** `BreakTimer.remaining` only updates at action boundaries (start, pause, reset, fire). Per-second updates flow through a separate `TickClock` `ObservableObject`. That keeps the popover view tree from re-rendering every single second. If you add UI that needs the live countdown, observe `TickClock`, not `BreakTimer`.
 - **Persistence per-property.** Each `@Published` setting writes itself in its own `didSet`. There's no central save call. New settings should follow the same pattern.
-- **Pruning at write time.** `SessionHistory` is capped at 120 days and `FocusJournal` logs at 30, pruned when you write rather than when you read. That keeps cold-start reads cheap.
+- **History in its own file.** Focus blocks are never trimmed, so they live in a JSON file rather than in `UserDefaults`, and stats filter by date before doing any calendar work.
 - **Streak math.** `SessionHistory.streakSnapshot(pauseDayBudget:)` walks day-by-day from the earliest record forward and decays by 1 per missed day, except the first N missed days each ISO week are absorbed by the budget. That's the only non-trivial bit of logic in the app.
 - **Explicit imports.** The project sets `SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES`, so every file has to import what it actually uses (`import Combine` for `@Published`, etc). Don't rely on transitive imports through `SwiftUI`.
 

@@ -378,6 +378,16 @@ private struct GeneralTab: View {
                 }
             }
 
+            Section("Flow") {
+                MinuteRow(label: "Focus per minute of break",
+                          value: $settings.flowFocusPerBreak,
+                          range: 2...10)
+                Text("25 min of flow earns \(25 / settings.flowFocusPerBreak) min of break. Unused break time lasts until midnight.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             Section("Cycle") {
                 Toggle("Auto-cycle phases", isOn: $settings.autoCycle)
                     .toggleStyle(.switch)
@@ -416,7 +426,7 @@ private struct AppearanceTab: View {
     var body: some View {
         Group {
             Section("Window") {
-                Toggle("Flow mode (icon only, no countdown while running)", isOn: $settings.flowMode)
+                Toggle("Icon only in the menu bar (hide the time)", isOn: $settings.flowMode)
                     .toggleStyle(.switch)
                 Toggle("Start at login", isOn: Binding(
                     get: { settings.launchAtLogin },
@@ -430,9 +440,17 @@ private struct AppearanceTab: View {
                 }
             }
 
+            Section("Motion") {
+                Toggle("Animations", isOn: $settings.animationsEnabled)
+                    .toggleStyle(.switch)
+                Text("Uses noticeably more CPU while the popover is open and the timer is running.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Color") {
                 HStack {
-                    Text("Accent color")
+                    Text("Focus color")
                     Spacer()
                     ColorPicker("", selection: Binding(
                         get: { settings.accentColor },

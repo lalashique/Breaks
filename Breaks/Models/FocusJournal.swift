@@ -64,7 +64,8 @@ private struct FocusJournalState: Codable {
     var dailyGoal: Int
     var currentBlockLabel: String
     var previousFocus: String?
-    var blockLogs: [FocusBlockLog]
+    /// Only set by older versions, or when the log file could not be written.
+    var blockLogs: [FocusBlockLog]?
     var currentProjectID: UUID?
 }
 
@@ -75,18 +76,25 @@ final class FocusJournal: ObservableObject {
     @Published var dailyGoal: Int { didSet { save() } }
     @Published var currentBlockLabel: String { didSet { save() } }
     @Published var previousFocus: String? { didSet { save() } }
-    @Published private(set) var blockLogs: [FocusBlockLog] { didSet { save() } }
+    @Published private(set) var blockLogs: [FocusBlockLog] { didSet { saveLogs() } }
+    /// Shown in Statistics when the history file cannot be read or written.
+    @Published private(set) var storageError: String?
     @Published private(set) var pendingBlock: FocusBlockLog?
     @Published var currentProjectID: UUID? { didSet { save() } }
     weak var projectLibrary: FocusProjectLibrary?
 
     private let ud = UserDefaults.shared
     private let key = "focusJournalState"
+    private let logStore: FocusLogStore
+    private var logsAreOnDisk = false
 
-    init() {
+    init(logStore: FocusLogStore? = nil) {
+        self.logStore = logStore ?? FocusLogStore()
+        var legacyLogs: [FocusBlockLog]?
         let today = Calendar.current.startOfDay(for: Date())
         if let data = ud.data(forKey: key),
            let state = try? JSONDecoder().decode(FocusJournalState.self, from: data) {
+            legacyLogs = state.blockLogs
             let savedDay = Calendar.current.startOfDay(for: state.day)
             if Calendar.current.isDate(savedDay, inSameDayAs: today) {
                 day = savedDay
@@ -94,7 +102,6 @@ final class FocusJournal: ObservableObject {
                 dailyGoal = state.dailyGoal
                 currentBlockLabel = state.currentBlockLabel
                 previousFocus = state.previousFocus
-                blockLogs = state.blockLogs
                 currentProjectID = state.currentProjectID
             } else {
                 let lastFocus = state.priorities.first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
@@ -104,7 +111,6 @@ final class FocusJournal: ObservableObject {
                 dailyGoal = state.dailyGoal
                 currentBlockLabel = lastFocus ?? ""
                 previousFocus = lastFocus
-                blockLogs = state.blockLogs
                 currentProjectID = state.currentProjectID
             }
         } else {
@@ -113,11 +119,10 @@ final class FocusJournal: ObservableObject {
             dailyGoal = 4
             currentBlockLabel = ""
             previousFocus = nil
-            blockLogs = []
             currentProjectID = nil
         }
-        trimLogs()
-        save()
+        blockLogs = legacyLogs ?? []
+        loadLogs(legacy: legacyLogs)
     }
 
     var primaryFocus: String {
@@ -163,7 +168,13 @@ final class FocusJournal: ObservableObject {
         blockLogs.removeAll { Calendar.current.isDateInToday($0.date) }
     }
 
+    /// Logs a block that was never rated, so its minutes are not lost.
+    func keepPendingBlock() {
+        resolvePendingBlock(as: .good)
+    }
+
     func recordCompletedWork(minutes: Int) {
+        keepPendingBlock()
         let project = projectLibrary?.project(for: currentProjectID)
         pendingBlock = FocusBlockLog(
             date: Date(),
@@ -182,14 +193,17 @@ final class FocusJournal: ObservableObject {
         block.outcome = outcome
         if keepLog {
             blockLogs.append(block)
-            trimLogs()
         } else {
             save()
         }
     }
 
     func logsToday() -> [FocusBlockLog] {
-        blockLogs.filter { Calendar.current.isDateInToday($0.date) }
+        logs(since: Calendar.current.startOfDay(for: Date()))
+    }
+
+    private func logs(since start: Date) -> [FocusBlockLog] {
+        blockLogs.filter { $0.date >= start }
     }
 
     func focusedMinutesToday() -> Int {
@@ -211,9 +225,10 @@ final class FocusJournal: ObservableObject {
     func weeklyReviewDays() -> [WeeklyFocusDay] {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
+        let recent = logs(since: calendar.date(byAdding: .day, value: -6, to: today) ?? today)
         return (0..<7).reversed().compactMap { offset in
             guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { return nil }
-            let logs = blockLogs.filter { calendar.isDate($0.date, inSameDayAs: day) && $0.outcome != .skipped }
+            let logs = recent.filter { calendar.isDate($0.date, inSameDayAs: day) && $0.outcome != .skipped }
             let minutes = logs.reduce(0) { $0 + $1.minutes }
             return WeeklyFocusDay(date: day, blocks: logs.count, minutes: minutes)
         }
@@ -303,9 +318,11 @@ final class FocusJournal: ObservableObject {
         let messy = projectLogs.filter { $0.outcome == .messy }.count
         let skipped = projectLogs.filter { $0.outcome == .skipped }.count
 
+        let recentStart = calendar.date(byAdding: .day, value: -6, to: today) ?? today
+        let recent = projectLogs.filter { $0.date >= recentStart }
         let daily: [WeeklyFocusDay] = (0..<7).reversed().compactMap { offset in
             guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { return nil }
-            let logs = projectLogs.filter { calendar.isDate($0.date, inSameDayAs: day) && $0.outcome != .skipped }
+            let logs = recent.filter { calendar.isDate($0.date, inSameDayAs: day) && $0.outcome != .skipped }
             let minutes = logs.reduce(0) { $0 + $1.minutes }
             return WeeklyFocusDay(date: day, blocks: logs.count, minutes: minutes)
         }
@@ -385,9 +402,45 @@ final class FocusJournal: ObservableObject {
         return lines.joined(separator: "\n")
     }
 
-    private func trimLogs() {
-        let cutoff = Calendar.current.date(byAdding: .day, value: -30, to: Date()) ?? Date()
-        blockLogs = blockLogs.filter { $0.date >= cutoff }
+    /// Loads the history file, or moves logs kept in UserDefaults into it.
+    private func loadLogs(legacy: [FocusBlockLog]?) {
+        do {
+            if let stored = try logStore.load() {
+                // UserDefaults only holds logs the file may lack: from an
+                // older version, or from a write that failed.
+                let known = Set(stored.map(\.id))
+                let missing = (legacy ?? []).filter { !known.contains($0.id) }
+                logsAreOnDisk = true
+                blockLogs = missing.isEmpty ? stored : (stored + missing).sorted { $0.date < $1.date }
+                saveLogs()
+                return
+            }
+        } catch {
+            do {
+                let moved = try logStore.quarantine()
+                report("Focus history was unreadable. It was kept as \(moved.lastPathComponent).", error)
+            } catch {
+                report("Focus history is unreadable and could not be moved aside.", error)
+                return
+            }
+        }
+        saveLogs()
+    }
+
+    private func saveLogs() {
+        do {
+            try logStore.save(blockLogs)
+            logsAreOnDisk = true
+        } catch {
+            logsAreOnDisk = false
+            report("Focus history could not be saved to disk.", error)
+        }
+        save()
+    }
+
+    private func report(_ message: String, _ error: Error) {
+        NSLog("FocusJournal: %@ %@", message, String(describing: error))
+        storageError = message
     }
 
     private func save() {
@@ -397,7 +450,7 @@ final class FocusJournal: ObservableObject {
             dailyGoal: dailyGoal,
             currentBlockLabel: currentBlockLabel,
             previousFocus: previousFocus,
-            blockLogs: blockLogs,
+            blockLogs: logsAreOnDisk ? nil : blockLogs,
             currentProjectID: currentProjectID
         )
         if let data = try? JSONEncoder().encode(state) {

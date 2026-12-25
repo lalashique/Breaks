@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import Combine
 import Carbon
 
@@ -60,6 +61,19 @@ class HotkeyManager: NSObject, ObservableObject {
     private var hotkeyRefs: [UInt32: EventHotKeyRef] = [:]
     private var handlers: [UInt32: () -> Void] = [:]
     private var eventHandlerRef: EventHandlerRef?
+    private var launchObserver: AnyCancellable?
+
+    /// Registers the hotkeys as soon as the app has launched, so they work
+    /// before the popover is opened for the first time.
+    func activateOnLaunch(for timer: BreakTimer) {
+        setHandler(for: 1) { timer.isRunning ? timer.pause() : timer.start() }
+        setHandler(for: 2) { timer.skip() }
+        setHandler(for: 3) { timer.resetCycle() }
+        launchObserver = NotificationCenter.default
+            .publisher(for: NSApplication.didFinishLaunchingNotification)
+            .first()
+            .sink { [weak self] _ in self?.reloadHotkeys(settings: timer.settings) }
+    }
 
     func reloadHotkeys(settings: TimerSettings) {
         unregisterHotkeys()

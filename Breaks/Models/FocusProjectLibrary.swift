@@ -60,6 +60,16 @@ final class FocusProjectLibrary: ObservableObject {
         return project
     }
 
+    /// Matches by name, ignoring case, so typed tags reuse existing projects.
+    func findOrCreate(name: String) -> FocusProject {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let match = projects.first(where: { $0.name.caseInsensitiveCompare(clean) == .orderedSame }) {
+            return match
+        }
+        let palette = ["#EC6A5E", "#5CC2A8", "#739EF2", "#E8B56B", "#B08FF2"]
+        return add(name: clean, colorHex: palette[projects.count % palette.count])
+    }
+
     func update(_ project: FocusProject) {
         guard let idx = projects.firstIndex(where: { $0.id == project.id }) else { return }
         projects[idx] = project

@@ -27,6 +27,10 @@ final class TimerSettings: ObservableObject {
     @Published var volume: Double         { didSet { ud.set(volume, forKey: "volume") } }
     @Published var lastMode: String       { didSet { ud.set(lastMode, forKey: "lastMode") } }
     @Published var flowMode: Bool         { didSet { ud.set(flowMode, forKey: "flowMode") } }
+    /// Minutes of flow that earn one minute of break.
+    @Published var flowFocusPerBreak: Int { didSet { ud.set(flowFocusPerBreak, forKey: "flowFocusPerBreak") } }
+    /// Popover motion. Off saves most of the CPU used while the popover is open.
+    @Published var animationsEnabled: Bool { didSet { ud.set(animationsEnabled, forKey: "animationsEnabled") } }
     @Published var accentColorHex: String { didSet { ud.set(accentColorHex, forKey: "accentColorHex") } }
     @Published var hasCompletedOnboarding: Bool { didSet { ud.set(hasCompletedOnboarding, forKey: "hasCompletedOnboarding") } }
     @Published var idleDetectionEnabled: Bool { didSet { ud.set(idleDetectionEnabled, forKey: "idleDetectionEnabled") } }
@@ -56,8 +60,10 @@ final class TimerSettings: ObservableObject {
         volume           = (ud.object(forKey: "volume") as? Double) ?? 0.7
         lastMode         = (ud.object(forKey: "lastMode") as? String) ?? BreakTimer.Mode.work.rawValue
         flowMode         = (ud.object(forKey: "flowMode") as? Bool) ?? false
+        flowFocusPerBreak = max(1, (ud.object(forKey: "flowFocusPerBreak") as? Int) ?? 5)
+        animationsEnabled = (ud.object(forKey: "animationsEnabled") as? Bool) ?? false
         let storedAccent = ud.object(forKey: "accentColorHex") as? String
-        accentColorHex   = (storedAccent == nil || storedAccent == "AccentColor") ? "#E8B56B" : storedAccent!
+        accentColorHex   = (storedAccent == nil || storedAccent == "AccentColor") ? "#EC6A5E" : storedAccent!
         hasCompletedOnboarding = (ud.object(forKey: "hasCompletedOnboarding") as? Bool) ?? false
         idleDetectionEnabled = (ud.object(forKey: "idleDetectionEnabled") as? Bool) ?? true
         idleThresholdMinutes = (ud.object(forKey: "idleThresholdMinutes") as? Int) ?? 5
@@ -76,6 +82,7 @@ final class TimerSettings: ObservableObject {
     func minutes(for mode: BreakTimer.Mode) -> Int {
         switch mode {
         case .work: return workMinutes
+        case .flow: return 0 // open-ended
         case .shortBreak: return shortMinutes
         case .longBreak: return longMinutes
         }
@@ -83,6 +90,17 @@ final class TimerSettings: ObservableObject {
 
     var accentColor: Color {
         Color(hex: accentColorHex) ?? .accentColor
+    }
+
+    /// Focus uses the user's accent; breaks have their own colours so the
+    /// current phase is recognisable at a glance.
+    func phaseColor(for mode: BreakTimer.Mode) -> Color {
+        switch mode {
+        case .work: return accentColor
+        case .flow: return .flowPhase
+        case .shortBreak: return .shortBreakPhase
+        case .longBreak: return .longBreakPhase
+        }
     }
 
     func setAccentColor(_ color: Color) {

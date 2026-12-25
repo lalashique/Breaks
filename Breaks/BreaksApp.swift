@@ -13,12 +13,20 @@ import UserNotifications
 @main
 struct BreaksApp: App {
     @NSApplicationDelegateAdaptor(BreaksAppDelegate.self) private var appDelegate
-    @StateObject private var timer = BreakTimer()
-    @StateObject private var hotkeyManager = HotkeyManager()
+    @StateObject private var timer: BreakTimer
+    @StateObject private var hotkeyManager: HotkeyManager
+
+    init() {
+        let timer = BreakTimer()
+        let hotkeyManager = HotkeyManager()
+        hotkeyManager.activateOnLaunch(for: timer)
+        _timer = StateObject(wrappedValue: timer)
+        _hotkeyManager = StateObject(wrappedValue: hotkeyManager)
+    }
 
     var body: some Scene {
         MenuBarExtra {
-            TimerPopover(timer: timer, settings: timer.settings, hotkeyManager: hotkeyManager)
+            TimerPopover(timer: timer, settings: timer.settings)
                 .tint(timer.settings.accentColor)
         } label: {
             MenuBarLabel(timer: timer, clock: timer.clock)

@@ -32,19 +32,33 @@ final class TickClock: ObservableObject {
 final class BreakTimer: ObservableObject {
     enum Mode: String, CaseIterable, Identifiable {
         case work = "Work"
+        /// Counts up with no end time and earns break time.
+        case flow = "Flow"
         case shortBreak = "Short Break"
         case longBreak = "Long Break"
         var id: String { rawValue }
+        var isBreak: Bool { self == .shortBreak || self == .longBreak }
         var icon: String {
             switch self {
             case .work: return "brain.head.profile"
+            case .flow: return "water.waves"
             case .shortBreak: return "cup.and.saucer"
             case .longBreak: return "leaf"
+            }
+        }
+        /// Shown under the countdown while the phase is running.
+        var phaseLabel: String {
+            switch self {
+            case .work: return "Focus"
+            case .flow: return "Flow"
+            case .shortBreak: return "Short break"
+            case .longBreak: return "Long break"
             }
         }
         var shortLabel: String {
             switch self {
             case .work: return "Focus"
+            case .flow: return "Flow"
             case .shortBreak: return "Short"
             case .longBreak: return "Long"
             }
@@ -58,12 +72,13 @@ final class BreakTimer: ObservableObject {
     let suggestions = BreakSuggestionLibrary()
     let calendarExporter = CalendarExporter()
     let projects = FocusProjectLibrary()
+    let tasks = FocusTaskLibrary()
 
     @Published private(set) var mode: Mode
     @Published private(set) var duration: Int
     /// Action-boundary remaining (start/pause/reset/setMode/fire). Per-tick
     /// updates happen on `clock.remaining` so the popover doesn't cascade
-    /// re-renders every second.
+    /// re-renders every second. In flow mode this holds the elapsed seconds.
     @Published private(set) var remaining: Int {
         didSet { clock.remaining = remaining }
     }
@@ -72,40 +87,68 @@ final class BreakTimer: ObservableObject {
         didSet { persistTimerState() }
     }
     @Published var idlePrompt: IdlePrompt?
+    @Published private(set) var flowBudget: FlowBudget
+    /// True while a break paid for with flow time is active.
+    @Published private(set) var isFlowBreak = false
 
+    /// Shortest flow session worth logging and shortest break worth starting.
+    static let minimumFlowSeconds = 60
+
+    private let now: () -> Date
+    private var flowStart: Date?
+    private var lastFlowCheckpoint = 0
+    private var pendingBlockCountsTowardCycle = true
+    private var pendingTaskID: UUID?
     private var ticker: Timer?
     private var endDate: Date?
     private var permissionRequested = false
     private var bag = Set<AnyCancellable>()
     var flowMode: Bool { settings.flowMode }
 
-    init() {
+    init(now: @escaping () -> Date = { Date() }) {
+        self.now = now
         let s = TimerSettings()
         self.settings = s
         journal.projectLibrary = projects
         let ud = UserDefaults.shared
         let restoredMode = Mode(rawValue: (ud.object(forKey: TimerStorageKey.mode) as? String) ?? s.lastMode) ?? .work
         self.mode = restoredMode
-        let d = s.minutes(for: restoredMode) * 60
+        self.flowBudget = (ud.data(forKey: TimerStorageKey.flowBudget))
+            .flatMap { try? JSONDecoder().decode(FlowBudget.self, from: $0) } ?? FlowBudget(now: now())
+        let flowBreakDuration = ud.object(forKey: TimerStorageKey.flowBreakDuration) as? Int
+        let d = flowBreakDuration ?? s.minutes(for: restoredMode) * 60
+        self.isFlowBreak = flowBreakDuration != nil
         self.duration = d
         self.completedWorkSessions = (ud.object(forKey: TimerStorageKey.completedWorkSessions) as? Int) ?? 0
 
-        if let savedEndDate = ud.object(forKey: TimerStorageKey.endDate) as? Date,
+        if restoredMode == .flow {
+            // Time while the app was not running is not focus time, so an
+            // interrupted session comes back paused.
+            self.remaining = max(0, (ud.object(forKey: TimerStorageKey.remaining) as? Int) ?? 0)
+        } else if let savedEndDate = ud.object(forKey: TimerStorageKey.endDate) as? Date,
            (ud.object(forKey: TimerStorageKey.isRunning) as? Bool) == true,
-           savedEndDate > Date() {
-            self.remaining = max(1, Int(savedEndDate.timeIntervalSinceNow.rounded()))
+           savedEndDate > now() {
+            self.remaining = max(1, Int(savedEndDate.timeIntervalSince(now()).rounded()))
             self.isRunning = true
             self.endDate = savedEndDate
             scheduleTicker()
         } else if let savedRemaining = ud.object(forKey: TimerStorageKey.remaining) as? Int,
+                  // A flow break that ran out while the app was closed is spent.
+                  !(flowBreakDuration != nil && (ud.object(forKey: TimerStorageKey.isRunning) as? Bool) == true),
                   savedRemaining > 0,
                   savedRemaining <= d {
             self.remaining = savedRemaining
         } else {
             self.remaining = d
             clearExpiredRunningState()
+            if isFlowBreak {
+                isFlowBreak = false
+                enterFlow()
+            }
         }
         clock.remaining = remaining
+        // Carry the active task into a new day.
+        if journal.needsCheckIn { focusOnActiveTask() }
 
         // Only auto-request for legacy users who already onboarded; new users
         // grant explicitly from the onboarding screen.
@@ -137,6 +180,16 @@ final class BreakTimer: ObservableObject {
     }
 
     // MARK: Display
+    var canStart: Bool { mode == .flow || remaining > 0 }
+
+    /// Break seconds the user could take now, given the live elapsed time.
+    func flowBreakSeconds(elapsed: Int) -> Int {
+        let running = mode == .flow
+            ? FlowBudget.earned(focusSeconds: elapsed, focusPerBreak: settings.flowFocusPerBreak)
+            : 0
+        return flowBudget.available(now: now()) + running
+    }
+
     var menuIcon: String { isRunning ? mode.icon : "timer" }
 
     func menuBarTitle(for current: Int) -> String? {
@@ -151,6 +204,10 @@ final class BreakTimer: ObservableObject {
 
     // MARK: Actions
     func setMode(_ mode: Mode) {
+        if mode == .flow, self.mode == .flow { return }
+        // Leaving flow by any route keeps what was earned.
+        if self.mode == .flow { finishFlowSession() }
+        if isFlowBreak { endFlowBreak() }
         stopTicker()
         self.mode = mode
         settings.lastMode = mode.rawValue
@@ -161,13 +218,18 @@ final class BreakTimer: ObservableObject {
     }
 
     func start() {
-        guard !isRunning, remaining > 0 else { return }
+        guard !isRunning, canStart else { return }
         if journal.needsCheckIn {
             journal.startDay(with: "Focus")
         }
         idlePrompt = nil
         isRunning = true
-        endDate = Date().addingTimeInterval(TimeInterval(remaining))
+        if mode == .flow {
+            flowStart = now().addingTimeInterval(-TimeInterval(remaining))
+            lastFlowCheckpoint = remaining
+        } else {
+            endDate = now().addingTimeInterval(TimeInterval(remaining))
+        }
         scheduleTicker()
         persistTimerState()
     }
@@ -180,20 +242,59 @@ final class BreakTimer: ObservableObject {
     }
 
     func reset() {
+        if isFlowBreak {
+            // Refilling the break would hand out time that was not earned.
+            endFlowBreak()
+            enterFlow()
+            persistTimerState()
+            return
+        }
         stopTicker()
         remaining = duration
         persistTimerState()
     }
 
     func skip() {
+        if mode == .flow {
+            takeFlowBreak()
+            return
+        }
         let wasRunning = isRunning
+        if isFlowBreak {
+            endFlowBreak()
+            enterFlow()
+            persistTimerState()
+            if wasRunning { start() }
+            return
+        }
         stopTicker()
         advanceMode()
         if wasRunning { start() }
     }
 
+    /// Logs the current flow session and spends all earned time on a break.
+    /// With under a minute earned, it only finishes the session.
+    func takeFlowBreak() {
+        guard mode == .flow else { return }
+        finishFlowSession()
+        guard flowBudget.available(now: now()) >= Self.minimumFlowSeconds else {
+            persistTimerState()
+            return
+        }
+        let seconds = flowBudget.withdrawAll(now: now())
+        mode = .shortBreak
+        isFlowBreak = true
+        duration = seconds
+        remaining = seconds
+        start()
+    }
+
+    func clearFlowBudget() {
+        flowBudget = FlowBudget(now: now())
+        persistTimerState()
+    }
+
     func resetCycle() {
-        stopTicker()
         completedWorkSessions = 0
         setMode(.work)
         persistTimerState()
@@ -202,8 +303,13 @@ final class BreakTimer: ObservableObject {
     func resetToday() {
         stopTicker()
         completedWorkSessions = 0
+        if mode == .flow { remaining = 0 }
+        isFlowBreak = false
+        flowBudget = FlowBudget(now: now())
         history.clearToday()
         journal.resetToday()
+        tasks.setActive(nil)
+        pendingTaskID = nil
         setMode(.work)
         persistTimerState()
     }
@@ -211,12 +317,16 @@ final class BreakTimer: ObservableObject {
     func resolvePendingBlock(as outcome: FocusOutcome) {
         if outcome == .skipped {
             history.removeCompletionToday()
-            completedWorkSessions = max(0, completedWorkSessions - 1)
+            if pendingBlockCountsTowardCycle {
+                completedWorkSessions = max(0, completedWorkSessions - 1)
+            }
+            tasks.addSessions(-1, to: pendingTaskID)
             journal.resolvePendingBlock(as: outcome, keepLog: false)
         } else {
             journal.resolvePendingBlock(as: outcome)
         }
-        if settings.autoCycle, !isRunning, mode != .work, remaining > 0 {
+        pendingTaskID = nil
+        if settings.autoCycle, !isRunning, mode.isBreak, remaining > 0 {
             start()
         }
     }
@@ -231,9 +341,81 @@ final class BreakTimer: ObservableObject {
         reset()
     }
 
+    // MARK: Tasks
+    /// Makes a task the current focus, or clears the selection.
+    func selectTask(_ id: UUID?) {
+        tasks.setActive(id)
+        focusOnActiveTask()
+    }
+
+    func updateTask(_ id: UUID, title: String, projectID: UUID?, estimate: Int) {
+        tasks.update(id, title: title, projectID: projectID, estimate: estimate)
+        if tasks.activeID == id { focusOnActiveTask() }
+    }
+
+    /// Finishing the active task moves on to the next open one.
+    func setTask(_ id: UUID, done: Bool) {
+        let wasActive = tasks.activeID == id
+        tasks.setDone(id, done)
+        if done, wasActive { selectTask(tasks.openTasks.first?.id) }
+    }
+
+    /// Session logs take their label and project from the journal.
+    private func focusOnActiveTask() {
+        guard let task = tasks.active else { return }
+        journal.startDay(with: task.title)
+        journal.currentProjectID = task.projectID
+    }
+
+    // MARK: Flow
+    private func enterFlow() {
+        mode = .flow
+        settings.lastMode = Mode.flow.rawValue
+        duration = 0
+        remaining = 0
+    }
+
+    /// Stops counting, banks the earned break time and logs the session.
+    private func finishFlowSession() {
+        syncRemaining()
+        let focused = remaining
+        stopTicker()
+        remaining = 0
+        flowBudget.deposit(
+            FlowBudget.earned(focusSeconds: focused, focusPerBreak: settings.flowFocusPerBreak),
+            now: now()
+        )
+        guard focused >= Self.minimumFlowSeconds else { return }
+        recordFocusBlock(minutes: focused / 60, countsTowardCycle: false)
+    }
+
+    /// Ends a flow break, returning the unused part to the budget.
+    private func endFlowBreak() {
+        syncRemaining()
+        stopTicker()
+        flowBudget.deposit(remaining, now: now())
+        isFlowBreak = false
+    }
+
+    private func recordFocusBlock(minutes: Int, countsTowardCycle: Bool) {
+        pendingBlockCountsTowardCycle = countsTowardCycle
+        if countsTowardCycle { completedWorkSessions += 1 }
+        pendingTaskID = tasks.activeID
+        tasks.addSessions(1, to: pendingTaskID)
+        history.addCompletion()
+        journal.recordCompletedWork(minutes: minutes)
+        if settings.calendarExportEnabled {
+            calendarExporter.exportCompletedSession(
+                title: journal.effectiveBlockLabel,
+                durationMinutes: minutes,
+                calendarIdentifier: settings.calendarExportIdentifier.isEmpty ? nil : settings.calendarExportIdentifier
+            )
+        }
+    }
+
     // MARK: Internals
     private func refreshIdleDuration() {
-        guard !isRunning else { return }
+        guard !isRunning, mode != .flow, !isFlowBreak else { return }
         let new = settings.minutes(for: mode) * 60
         if duration != new {
             duration = new
@@ -243,8 +425,11 @@ final class BreakTimer: ObservableObject {
     }
 
     private func syncRemaining() {
-        guard let endDate else { return }
-        remaining = max(0, Int(endDate.timeIntervalSinceNow.rounded()))
+        if let flowStart {
+            remaining = max(0, Int(now().timeIntervalSince(flowStart)))
+        } else if let endDate {
+            remaining = max(0, Int(endDate.timeIntervalSince(now()).rounded()))
+        }
     }
 
     private func scheduleTicker() {
@@ -262,11 +447,16 @@ final class BreakTimer: ObservableObject {
         ticker?.invalidate()
         ticker = nil
         endDate = nil
+        flowStart = nil
     }
 
-    private func tick() {
+    func tick() {
+        if let flowStart {
+            tickFlow(since: flowStart)
+            return
+        }
         guard let endDate else { return }
-        let secs = max(0, Int(endDate.timeIntervalSinceNow.rounded()))
+        let secs = max(0, Int(endDate.timeIntervalSince(now()).rounded()))
         // Per-tick updates write only to `clock` so the popover does not
         // re-render the entire view tree every second. `remaining` is only
         // touched on action boundaries (start/pause/reset/setMode/fire).
@@ -278,11 +468,23 @@ final class BreakTimer: ObservableObject {
         }
     }
 
+    private func tickFlow(since start: Date) {
+        let elapsed = max(0, Int(now().timeIntervalSince(start)))
+        clock.remaining = elapsed
+        // There is no end date to recover from after a crash, so save the
+        // elapsed time once a minute.
+        if elapsed - lastFlowCheckpoint >= 60 {
+            lastFlowCheckpoint = elapsed
+            UserDefaults.shared.set(elapsed, forKey: TimerStorageKey.remaining)
+        }
+        detectIdleIfNeeded()
+    }
+
     private func detectIdleIfNeeded() {
         guard settings.idleDetectionEnabled,
               idlePrompt == nil,
               isRunning,
-              mode == .work else { return }
+              !mode.isBreak else { return }
         let idleSeconds = CGEventSource.secondsSinceLastEventType(
             .combinedSessionState,
             eventType: CGEventType(rawValue: ~0)!
@@ -290,9 +492,13 @@ final class BreakTimer: ObservableObject {
         guard idleSeconds >= TimeInterval(settings.idleThresholdMinutes * 60) else { return }
         syncRemaining()
         stopTicker()
-        // Restore the wasted seconds so the user doesn't lose timer time while away.
-        let restored = min(duration, remaining + Int(idleSeconds))
-        remaining = max(0, restored)
+        if mode == .flow {
+            // Time away is not focus time.
+            remaining = max(0, remaining - Int(idleSeconds))
+        } else {
+            // Restore the wasted seconds so the user doesn't lose timer time while away.
+            remaining = max(0, min(duration, remaining + Int(idleSeconds)))
+        }
         idlePrompt = IdlePrompt(idleSeconds: idleSeconds)
         persistTimerState()
     }
@@ -304,17 +510,16 @@ final class BreakTimer: ObservableObject {
         playSound()
         postNotification(for: finished)
 
+        if isFlowBreak {
+            isFlowBreak = false
+            enterFlow()
+            persistTimerState()
+            if settings.autoCycle { start() }
+            return
+        }
+
         if finished == .work {
-            completedWorkSessions += 1
-            history.addCompletion()
-            journal.recordCompletedWork(minutes: settings.workMinutes)
-            if settings.calendarExportEnabled {
-                calendarExporter.exportCompletedSession(
-                    title: journal.effectiveBlockLabel,
-                    durationMinutes: settings.workMinutes,
-                    calendarIdentifier: settings.calendarExportIdentifier.isEmpty ? nil : settings.calendarExportIdentifier
-                )
-            }
+            recordFocusBlock(minutes: settings.workMinutes, countsTowardCycle: true)
         } else if finished == .longBreak {
             completedWorkSessions = 0
         }
@@ -333,7 +538,7 @@ final class BreakTimer: ObservableObject {
         case .work:
             let done = completedWorkSessions
             next = (done > 0 && done % settings.sessionsPerCycle == 0) ? .longBreak : .shortBreak
-        case .shortBreak, .longBreak:
+        case .shortBreak, .longBreak, .flow:
             next = .work
         }
         mode = next
@@ -345,13 +550,15 @@ final class BreakTimer: ObservableObject {
     }
 
     @objc private func handleSleep() {
+        // A sleeping Mac must not keep earning break time.
+        if mode == .flow { pause() }
         ticker?.invalidate()
         ticker = nil
     }
 
     @objc private func handleWake() {
         guard isRunning else { return }
-        if let endDate, endDate.timeIntervalSinceNow <= 0 {
+        if let endDate, endDate.timeIntervalSince(now()) <= 0 {
             remaining = 0
             fire()
         } else {
@@ -363,6 +570,7 @@ final class BreakTimer: ObservableObject {
 
     @objc private func saveStateOnQuit() {
         if isRunning { syncRemaining() }
+        journal.keepPendingBlock()
         persistTimerState()
     }
 
@@ -372,6 +580,12 @@ final class BreakTimer: ObservableObject {
         ud.set(remaining, forKey: TimerStorageKey.remaining)
         ud.set(isRunning, forKey: TimerStorageKey.isRunning)
         ud.set(completedWorkSessions, forKey: TimerStorageKey.completedWorkSessions)
+        ud.set(try? JSONEncoder().encode(flowBudget), forKey: TimerStorageKey.flowBudget)
+        if isFlowBreak {
+            ud.set(duration, forKey: TimerStorageKey.flowBreakDuration)
+        } else {
+            ud.removeObject(forKey: TimerStorageKey.flowBreakDuration)
+        }
         if isRunning, let endDate {
             ud.set(endDate, forKey: TimerStorageKey.endDate)
         } else {

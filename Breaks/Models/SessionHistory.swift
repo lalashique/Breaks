@@ -26,7 +26,6 @@ final class SessionHistory: ObservableObject {
     @Published private(set) var records: [SessionRecord] = []
     private let ud = UserDefaults.shared
     private let key = "sessionHistory"
-    private let retentionDays = 120
 
     init() {
         load()
@@ -39,7 +38,7 @@ final class SessionHistory: ObservableObject {
         } else {
             records.append(SessionRecord(date: today, completedSessions: 1))
         }
-        prune()
+        sortRecords()
         save()
     }
 
@@ -147,18 +146,15 @@ final class SessionHistory: ObservableObject {
         records.reduce(0) { $0 + $1.completedSessions }
     }
 
-    private func prune() {
-        let calendar = Calendar.current
-        let cutoff = calendar.date(byAdding: .day, value: -retentionDays, to: calendar.startOfDay(for: Date())) ?? Date.distantPast
-        records = records
-            .filter { $0.date >= cutoff }
-            .sorted { $0.date > $1.date }
+    /// Newest first. One small record per day, so all of them are kept.
+    private func sortRecords() {
+        records.sort { $0.date > $1.date }
     }
 
     private func load() {
         if let data = ud.data(forKey: key), let decoded = try? JSONDecoder().decode([SessionRecord].self, from: data) {
             records = decoded
-            prune()
+            sortRecords()
         }
     }
 

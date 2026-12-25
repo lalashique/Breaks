@@ -89,7 +89,7 @@ struct ModeSegmentedPicker: View {
                         Text(mode.shortLabel)
                             .font(.caption2.weight(.medium))
                             .foregroundStyle(selected ? .primary : .secondary)
-                        Text("\(minutes)m")
+                        Text(mode == .flow ? "∞" : "\(minutes)m")
                             .font(.system(.caption, design: .rounded).weight(.semibold))
                             .monospacedDigit()
                             .foregroundStyle(selected ? accentColor : .secondary.opacity(0.85))
@@ -98,9 +98,8 @@ struct ModeSegmentedPicker: View {
                     .padding(.vertical, 6)
                     .background {
                         if selected {
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(.background)
-                                .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
+                            Capsule()
+                                .fill(Color.white.opacity(0.10))
                                 .matchedGeometryEffect(id: "selection", in: pillNamespace)
                         }
                     }
@@ -111,8 +110,8 @@ struct ModeSegmentedPicker: View {
         }
         .padding(2)
         .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(Color.secondary.opacity(0.10))
+            Capsule()
+                .fill(Color.white.opacity(0.05))
         )
     }
 }

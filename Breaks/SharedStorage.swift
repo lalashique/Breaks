@@ -20,6 +20,8 @@ enum TimerStorageKey {
     static let isRunning = "timerIsRunning"
     static let endDate = "timerEndDate"
     static let completedWorkSessions = "completedWorkSessions"
+    static let flowBudget = "flowBudget"
+    static let flowBreakDuration = "flowBreakDuration"
 }
 
 enum SettingsStorageKey {
@@ -32,7 +34,7 @@ enum SettingsStorageKey {
 }
 
 struct TimerSnapshot {
-    enum ModeKind: String { case work = "Work", shortBreak = "Short Break", longBreak = "Long Break" }
+    enum ModeKind: String { case work = "Work", flow = "Flow", shortBreak = "Short Break", longBreak = "Long Break" }
 
     let mode: ModeKind
     let isRunning: Bool

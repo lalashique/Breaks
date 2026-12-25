@@ -252,6 +252,13 @@ struct StatsView: View {
                 }
                 Divider()
 
+                if let storageError = journal.storageError {
+                    Label(storageError, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption2)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 if hasData {
                     StreakHeroCard(snapshot: snap, accentColor: settings.accentColor)
 

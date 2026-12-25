@@ -76,14 +76,21 @@ Breaks/
 
 Modes are `Mode.work | .shortBreak | .longBreak`; the cycle advances based on `completedWorkSessions` and `settings.sessionsPerCycle`.
 
+### Flow and tasks
+- `Mode.flow` counts up: `remaining` holds the elapsed seconds and `flowStart` replaces `endDate`. Leaving flow banks break time in `FlowBudget`; a break paid from it runs as `.shortBreak` with `isFlowBreak` set.
+- Change the active task through `BreakTimer.selectTask/updateTask/setTask(done:)`, not the library, so the journal's focus and project stay in sync.
+- `settings.flowMode` is unrelated: it hides the time in the menu bar.
+- `BreakTimer(now:)` takes a clock, so timer logic can be tested with simulated time.
+
 ### Tick decoupling (important when editing timer UI)
 `BreakTimer.remaining` is a `@Published` property that **only updates at action boundaries** (start/pause/reset/setMode/fire). Per-second tick updates go to `clock.remaining` (a separate `ObservableObject`). This is intentional: it prevents the entire `TimerPopover` view tree from re-rendering every second. When adding UI that needs the live countdown, observe `TickClock`, not `BreakTimer`. The `didSet` on `remaining` mirrors action-boundary changes into `clock.remaining` so the two stay in sync.
 
 ### Persistence
-All state lives in `UserDefaults.standard`. Three independently-loaded blobs:
+State lives in `UserDefaults.standard`, except the focus-block history (see below):
 - Scalar settings — keyed individually (`workMinutes`, `soundName`, hotkey codes, etc.).
 - Timer state — `timerMode`, `timerRemaining`, `timerIsRunning`, `timerEndDate`, `completedWorkSessions`. On launch, if `isRunning` was true and `endDate` is still in the future, the timer auto-resumes; otherwise it restores remaining seconds or resets.
-- JSON-encoded — `sessionHistory` (`[SessionRecord]`, pruned to 120 days) and `focusJournalState` (`FocusJournalState`, logs trimmed to 30 days).
+- JSON-encoded — `sessionHistory` (`[SessionRecord]`, one per day), `focusJournalState` (today's focus and goal), `focusTaskLibrary` (tasks and the active one) and `flowBudget` (earned break time, expires at midnight).
+- Focus-block history — `FocusLogStore` writes `focus-log.json` in Application Support. It is never trimmed. If a write fails, logs fall back to `focusJournalState` and are merged on the next launch.
 
 `SessionHistory.streakSnapshot` is the non-trivial logic here: it walks day-by-day from the earliest record forward, decaying the streak by 1 per missed day, except the first N missed days each ISO week are absorbed by the pause budget instead.
 
@@ -95,7 +102,7 @@ All state lives in `UserDefaults.standard`. Three independently-loaded blobs:
 - **Idle detection** — `BreakTimer` observes user idle time (threshold from `settings.idleThresholdMinutes`) and surfaces an `IdlePrompt` so the user can decide whether the just-elapsed time still counts.
 
 ### View layer
-- `TimerPopover` (`Views/TimerPopover.swift`) is the popover root and routes between four pages via `currentPage`: `.onboarding | .stats | .settings | .timer`.
+- `TimerPopover` (`Views/TimerPopover.swift`) is the popover root and routes between four pages via `currentPage`: `.onboarding | .stats | .tasks | .timer`.
 - `TimerContent` (`Views/TimerContentView.swift`) is the main timer page with MorningCheckIn, TodayDashboard, ReflectionPanel, IdlePromptPanel, and DailyRecap.
 - `OnboardingView` (`Views/OnboardingView.swift`) and `StatsView` (`Views/StatsView.swift`) are separate pages.
 - `SettingsPanel` (`Views/SettingsPanel.swift`) contains all settings with collapsible sections.
@@ -108,7 +115,7 @@ All state lives in `UserDefaults.standard`. Three independently-loaded blobs:
 - Settings are persisted via per-property `didSet`, not a single save call. New settings should follow the same pattern (init from `UserDefaults.object(forKey:) as? T ?? default`, write on `didSet`).
 - `@MainActor` is applied to ObservableObjects that touch UI state (`TimerSettings`, `NotificationPermissions`, `FocusJournal`, `SessionHistory`, `TickClock`). Keep this when adding new state holders.
 - When adding state that needs to drive per-second UI, route it through `TickClock` (or a similar dedicated object) rather than adding more `@Published` properties to `BreakTimer`.
-- Pruning is done at write time, not read time (see `SessionHistory.prune`, `FocusJournal.trimLogs`). Preserve this so cold-start reads stay cheap.
+- History is not trimmed. Filter by date before doing calendar work on it (see `FocusJournal.logs(since:)`), and keep it out of `UserDefaults`.
 - Hotkey IDs are hard-coded (`1` start, `2` skip, `3` reset). If adding a fourth, also extend `HotkeyAction` and `reloadHotkeys`.
 - The project uses `SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES` — every file must explicitly import the modules it needs (e.g. `import Combine` for `@Published`/`ObservableObject`). Transitive imports from `SwiftUI` are not enough.
 - The Xcode project uses `PBXFileSystemSynchronizedRootGroup`, so new files added to the `Breaks/` directory are automatically discovered by the build system — no `.pbxproj` edits needed.

@@ -15,12 +15,20 @@ struct TimerContent: View {
     @ObservedObject var journal: FocusJournal
     @ObservedObject var settings: TimerSettings
     @ObservedObject var projects: FocusProjectLibrary
+    @ObservedObject var tasks: FocusTaskLibrary
     @Binding var showingStats: Bool
+    @Binding var showingTasks: Bool
     @State private var showResetConfirm = false
 
+    private var phaseColor: Color { settings.phaseColor(for: timer.mode) }
+
     var body: some View {
-        VStack(spacing: 12) {
-            toolbar
+        VStack(spacing: 14) {
+            ZStack(alignment: .top) {
+                TimerRing(timer: timer, clock: timer.clock, accentColor: phaseColor)
+                    .padding(.top, 10)
+                toolbar
+            }
 
             if journal.needsCheckIn {
                 MorningCheckIn(journal: journal, accentColor: settings.accentColor)
@@ -28,8 +36,10 @@ struct TimerContent: View {
                 TodayDashboard(
                     journal: journal,
                     projects: projects,
+                    tasks: tasks,
                     completed: timer.history.totalToday(),
                     accentColor: settings.accentColor,
+                    openTasks: { showingTasks = true },
                     openProjectSettings: { SettingsWindowOpener.open() },
                     resetToday: { timer.resetToday() }
                 )
@@ -50,20 +60,21 @@ struct TimerContent: View {
                     .transition(.scale(scale: 0.92).combined(with: .opacity))
             }
 
-            TimerRing(timer: timer, clock: timer.clock, accentColor: settings.accentColor)
-                .padding(.vertical, 2)
-
             ModeSegmentedPicker(
-                selectedMode: timer.mode,
+                selectedMode: timer.isFlowBreak ? .flow : timer.mode,
                 durations: BreakTimer.Mode.allCases.map { ($0, settings.minutes(for: $0)) },
-                accentColor: settings.accentColor
+                accentColor: phaseColor
             ) { mode in
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                     timer.setMode(mode)
                 }
             }
 
-            if timer.mode != .work {
+            if timer.mode == .flow {
+                FlowBudgetView(timer: timer, clock: timer.clock)
+            }
+
+            if timer.mode.isBreak {
                 BreakSuggestionView(mode: timer.mode, library: timer.suggestions)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
@@ -71,7 +82,7 @@ struct TimerContent: View {
             controls
 
             Rectangle()
-                .fill(Color.secondary.opacity(0.18))
+                .fill(Color.white.opacity(0.08))
                 .frame(height: 0.5)
                 .padding(.top, 2)
 
@@ -117,7 +128,7 @@ struct TimerContent: View {
                 .transition(.opacity)
             }
         }
-        .padding(14)
+        .padding(16)
         .tint(settings.accentColor)
         .animation(.breaksDefault, value: timer.idlePrompt?.id)
         .animation(.breaksDefault, value: journal.pendingBlock?.id)
@@ -134,6 +145,15 @@ struct TimerContent: View {
             }
             .buttonStyle(ToolbarIconStyle())
             .help("Statistics")
+            .accessibilityLabel("Statistics")
+            Button { showingTasks = true } label: {
+                Image(systemName: "checklist")
+                    .foregroundStyle(.secondary)
+                    .font(.system(size: 13, weight: .medium))
+            }
+            .buttonStyle(ToolbarIconStyle())
+            .help("Tasks")
+            .accessibilityLabel("Tasks")
             Spacer()
             settingsButton
                 .buttonStyle(ToolbarIconStyle())
@@ -155,42 +175,40 @@ struct TimerContent: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 8) {
-            Group {
-                if timer.isRunning {
-                    Button { timer.pause() } label: {
-                        Label("Pause", systemImage: "pause.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                    }
-                    .keyboardShortcut(.space, modifiers: [])
-                } else {
-                    Button { timer.start() } label: {
-                        Label(startButtonTitle, systemImage: "play.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                    }
-                    .keyboardShortcut(.space, modifiers: [])
-                    .disabled(timer.remaining == 0)
-                }
-            }
-            .buttonStyle(HapticPrimaryButtonStyle(tint: settings.accentColor))
-            .animation(.spring(response: 0.32, dampingFraction: 0.78), value: timer.isRunning)
-
+        HStack(spacing: 22) {
             Button { timer.reset() } label: {
                 Image(systemName: "arrow.counterclockwise")
             }
             .keyboardShortcut("r", modifiers: [])
             .help("Reset")
-            .controlSize(.large)
-            .buttonStyle(.bordered)
+            .accessibilityLabel("Reset")
+            .buttonStyle(RoundIconButtonStyle())
 
-            Button { timer.skip() } label: {
-                Image(systemName: "forward.end.fill")
+            Button { timer.isRunning ? timer.pause() : timer.start() } label: {
+                Image(systemName: timer.isRunning ? "pause.fill" : "play.fill")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(height: 18)
             }
-            .help("Skip phase")
-            .controlSize(.large)
-            .buttonStyle(.bordered)
+            .keyboardShortcut(.space, modifiers: [])
+            .disabled(!timer.isRunning && !timer.canStart)
+            .help(timer.isRunning ? "Pause" : startButtonTitle)
+            .accessibilityLabel(timer.isRunning ? "Pause" : startButtonTitle)
+            .buttonStyle(HapticPrimaryButtonStyle(tint: .white))
+            .frame(width: 84)
+            .animation(.spring(response: 0.32, dampingFraction: 0.78), value: timer.isRunning)
+
+            if timer.mode == .flow {
+                FlowBreakButton(timer: timer, clock: timer.clock)
+            } else {
+                Button { timer.skip() } label: {
+                    Image(systemName: "forward.end")
+                }
+                .help(timer.isFlowBreak ? "End break and keep the rest" : "Skip phase")
+                .accessibilityLabel(timer.isFlowBreak ? "End break and keep the rest" : "Skip phase")
+                .buttonStyle(RoundIconButtonStyle())
+            }
         }
-        .tint(settings.accentColor)
+        .padding(.vertical, 2)
     }
 
     private var startButtonTitle: String {
@@ -258,8 +276,10 @@ struct MorningCheckIn: View {
 struct TodayDashboard: View {
     @ObservedObject var journal: FocusJournal
     @ObservedObject var projects: FocusProjectLibrary
+    @ObservedObject var tasks: FocusTaskLibrary
     let completed: Int
     let accentColor: Color
+    let openTasks: () -> Void
     let openProjectSettings: () -> Void
     let resetToday: () -> Void
     @State private var expanded = false
@@ -269,7 +289,19 @@ struct TodayDashboard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
-            progressBar
+            if let task = tasks.active {
+                HStack(spacing: 8) {
+                    SessionDots(completed: task.completedSessions, total: task.estimate)
+                    Text("Today \(completed)/\(journal.dailyGoal)")
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .foregroundStyle(completed >= journal.dailyGoal ? accentColor : .secondary)
+                        .help("Focus blocks completed today")
+                }
+                .frame(maxWidth: .infinity)
+            } else {
+                goalDots
+            }
             if expanded {
                 expandedControls
                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -280,24 +312,22 @@ struct TodayDashboard: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Today")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .textCase(.uppercase)
+        HStack(spacing: 8) {
+            // Balances the "More" button so the title stays centred.
+            Color.clear.frame(width: 22, height: 22)
+            Spacer(minLength: 0)
+            Button(action: openTasks) {
                 Text(journal.primaryFocus.isEmpty ? "Untitled" : journal.primaryFocus)
-                    .font(.headline)
+                    .font(.system(size: 14, weight: .semibold))
                     .lineLimit(1)
                     .foregroundStyle(journal.primaryFocus.isEmpty ? .secondary : .primary)
             }
-            Spacer()
-            Text("\(min(completed, journal.dailyGoal))/\(journal.dailyGoal)")
-                .font(.system(.headline, design: .rounded).weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(completed >= journal.dailyGoal ? accentColor : .primary)
-                .contentTransition(.numericText())
-                .animation(.spring(response: 0.4, dampingFraction: 0.75), value: completed)
+            .buttonStyle(.plain)
+            .help("Open tasks")
+            if let project = projects.project(for: journal.currentProjectID) {
+                ProjectBadge(name: project.name, color: project.color ?? accentColor)
+            }
+            Spacer(minLength: 0)
             Button {
                 expanded.toggle()
             } label: {
@@ -307,24 +337,33 @@ struct TodayDashboard: View {
                     .frame(width: 22, height: 22)
                     .background(
                         Circle()
-                            .fill(Color.secondary.opacity(expanded ? 0.18 : 0.08))
+                            .fill(Color.white.opacity(expanded ? 0.14 : 0.05))
                     )
             }
             .buttonStyle(.plain)
             .help("More")
+            .accessibilityLabel("More")
         }
     }
 
-    private var progressBar: some View {
-        HStack(spacing: 5) {
+    private var goalDots: some View {
+        HStack(spacing: 6) {
             ForEach(0..<journal.dailyGoal, id: \.self) { index in
-                Capsule()
-                    .fill(index < completed ? accentColor : Color.secondary.opacity(0.18))
-                    .frame(height: 6)
+                Circle()
+                    .fill(index < completed ? Color.white : Color.white.opacity(0.18))
+                    .frame(width: 5, height: 5)
                     .animation(.spring(response: 0.4, dampingFraction: 0.75).delay(Double(index) * 0.03),
                                value: completed)
             }
+            Text("\(min(completed, journal.dailyGoal))/\(journal.dailyGoal)")
+                .font(.caption2.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(completed >= journal.dailyGoal ? accentColor : .secondary)
+                .contentTransition(.numericText())
+                .animation(.spring(response: 0.4, dampingFraction: 0.75), value: completed)
         }
+        .frame(maxWidth: .infinity)
+        .help("Focus blocks completed today")
     }
 
     @ViewBuilder
@@ -335,6 +374,8 @@ struct TodayDashboard: View {
                     TextField("Today focus", text: $focusDraft)
                         .textFieldStyle(.roundedBorder)
                     Button("Save") {
+                        // A different focus is no longer this task.
+                        if focusDraft.nilIfBlank != tasks.active?.title { tasks.setActive(nil) }
                         journal.setPrimaryFocus(focusDraft)
                         editingToday = false
                     }
@@ -446,6 +487,28 @@ struct TodayDashboard: View {
             .foregroundStyle(.secondary)
         }
         .padding(.top, 2)
+    }
+}
+
+// MARK: - Project Badge
+
+struct ProjectBadge: View {
+    let name: String
+    let color: Color
+
+    var body: some View {
+        Text(name)
+            .font(.system(size: 9, weight: .bold))
+            .textCase(.uppercase)
+            .tracking(1)
+            .lineLimit(1)
+            .foregroundStyle(color)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(color.opacity(0.18))
+            )
     }
 }
 

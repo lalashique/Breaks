@@ -35,7 +35,7 @@ struct BreakSuggestion: Identifiable, Codable, Equatable {
 
     func matches(_ mode: BreakTimer.Mode) -> Bool {
         switch applies {
-        case .any: return mode != .work
+        case .any: return mode.isBreak
         case .short: return mode == .shortBreak
         case .long: return mode == .longBreak
         }
@@ -73,7 +73,7 @@ final class BreakSuggestionLibrary: ObservableObject {
     func suggestion(for mode: BreakTimer.Mode, seed: Int = 0) -> BreakSuggestion? {
         let pool = suggestions.filter { $0.matches(mode) }
         guard !pool.isEmpty else {
-            return suggestions.first { $0.applies == .any && mode != .work }
+            return suggestions.first { $0.applies == .any && mode.isBreak }
                 ?? Self.defaults.first { $0.matches(mode) }
         }
         return pool[abs(seed) % pool.count]

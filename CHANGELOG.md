@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Tasks: a list with project tags and estimated sessions. Pick a task to focus on it; finished sessions count toward it. Reorder tasks from their "…" menu.
+- History is no longer trimmed. Daily counts used to be kept for 120 days and focus blocks for 30. Focus blocks now live in their own file.
+- A block you never rate is logged as Good when the next one finishes or the app quits, instead of losing its minutes.
+- Flow: a count-up timer that earns break time (one minute per five by default, set in Settings → General). Unused break time is kept until midnight.
+- The old "Flow mode" display option is now called "Icon only in the menu bar". It works as before.
+- New popover look: dark phase-tinted gradient, thin draining ring, white pill control. Replaces the Liquid Glass background.
+- Breaks have their own colors. The default focus color is now coral (`#EC6A5E`); a custom accent is kept.
+- Popover motion is now off by default to save CPU. Turn it on in Settings → Appearance → Animations.
+- Global hotkeys work right after launch, before the popover is first opened.
+- The ring names the running break instead of always saying "Focus".
+
 ## [1.4.1] - 2026-05-07
 
 This release changes nothing about the app itself. It's about how you get it.

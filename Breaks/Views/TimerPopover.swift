@@ -10,13 +10,14 @@ import SwiftUI
 struct TimerPopover: View {
     @ObservedObject var timer: BreakTimer
     @ObservedObject var settings: TimerSettings
-    @ObservedObject var hotkeyManager: HotkeyManager
     @State private var showingStats = false
+    @State private var showingTasks = false
 
-    private enum Page: Hashable { case onboarding, stats, timer }
+    private enum Page: Hashable { case onboarding, stats, tasks, timer }
     private var currentPage: Page {
         if !settings.hasCompletedOnboarding { return .onboarding }
         if showingStats { return .stats }
+        if showingTasks { return .tasks }
         return .timer
     }
 
@@ -29,26 +30,31 @@ struct TimerPopover: View {
             case .stats:
                 StatsView(history: timer.history, journal: timer.journal, settings: settings, projects: timer.projects, showing: $showingStats)
                     .transition(pageTransition(forward: false))
+            case .tasks:
+                TasksView(timer: timer, tasks: timer.tasks, projects: timer.projects,
+                          accentColor: settings.accentColor, showing: $showingTasks)
+                    .transition(pageTransition(forward: false))
             case .timer:
                 TimerContent(timer: timer,
                              journal: timer.journal,
                              settings: settings,
                              projects: timer.projects,
-                             showingStats: $showingStats)
+                             tasks: timer.tasks,
+                             showingStats: $showingStats,
+                             showingTasks: $showingTasks)
                     .transition(pageTransition(forward: false))
             }
         }
         .animation(.breaksGentle, value: currentPage)
         .frame(width: 320)
-        .modifier(LiquidGlassPopoverBackground())
+        // The gradient is opaque, so opt out of the window's vibrancy: with it,
+        // text colors are blended against a material that is not visible.
+        .environment(\.backgroundMaterial, nil)
+        .modifier(PhaseGradientBackground(tint: settings.phaseColor(for: timer.mode)))
+        .animationsEnabled(settings.animationsEnabled)
+        .preferredColorScheme(.dark)
         .onAppear {
             PopoverPresence.isOpen = true
-            hotkeyManager.setHandler(for: 1) {
-                timer.isRunning ? timer.pause() : timer.start()
-            }
-            hotkeyManager.setHandler(for: 2) { timer.skip() }
-            hotkeyManager.setHandler(for: 3) { timer.resetCycle() }
-            hotkeyManager.reloadHotkeys(settings: settings)
         }
         .onDisappear {
             PopoverPresence.isOpen = false
