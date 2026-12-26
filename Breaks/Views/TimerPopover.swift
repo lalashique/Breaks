@@ -54,7 +54,9 @@ struct TimerPopover: View {
         .environment(\.backgroundMaterial, nil)
         .modifier(PhaseGradientBackground(tint: settings.phaseColor(for: timer.mode)))
         .animationsEnabled(settings.animationsEnabled)
-        .preferredColorScheme(.dark)
+        // The background is always dark. preferredColorScheme only asks the window,
+        // and the menu bar window ignores it when the Mac is in light mode.
+        .environment(\.colorScheme, .dark)
         .onAppear {
             PopoverPresence.isOpen = true
             timer.notes.flush()
