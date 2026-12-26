@@ -2,7 +2,7 @@
 //  OnboardingView.swift
 //  Breaks
 //
-//  Three-step onboarding: welcome, rhythm, permissions.
+//  Welcome pages: welcome, rhythm, Obsidian, permissions.
 //
 
 import SwiftUI
@@ -10,11 +10,14 @@ import SwiftUI
 struct OnboardingView: View {
     @ObservedObject var settings: TimerSettings
     @ObservedObject var journal: FocusJournal
+    let profiles: FocusProfileLibrary
+    let notes: DailyNoteExporter
+    @ObservedObject var state: OnboardingState = .shared
     @StateObject private var permissions = NotificationPermissions()
     @State private var focusText = ""
-    @State private var step: Step = .welcome
 
-    enum Step: Int, CaseIterable { case welcome, rhythm, permissions }
+    private typealias Step = OnboardingState.Step
+    private var step: Step { state.step }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -27,6 +30,9 @@ struct OnboardingView: View {
                         .transition(stepTransition(forward: false))
                 case .rhythm:
                     rhythmStep
+                        .transition(stepTransition(forward: true))
+                case .obsidian:
+                    ObsidianSetupStep(state: state, profiles: profiles, notes: notes, accentColor: settings.accentColor)
                         .transition(stepTransition(forward: true))
                 case .permissions:
                     permissionsStep
@@ -42,7 +48,7 @@ struct OnboardingView: View {
         .padding(16)
         .frame(minHeight: 420)
         .onAppear {
-            focusText = journal.previousFocus ?? journal.primaryFocus
+            focusText = journal.primaryFocus.nilIfBlank ?? journal.previousFocus ?? ""
         }
     }
 
@@ -86,6 +92,9 @@ struct OnboardingView: View {
                 onboardingFeature(icon: "command",
                                   title: "Global hotkeys",
                                   body: "⌘⌥B start/pause from anywhere.")
+                onboardingFeature(icon: "note.text",
+                                  title: "Saves to Obsidian",
+                                  body: "Finished focus blocks go into your daily note.")
             }
         }
     }
@@ -185,7 +194,7 @@ struct OnboardingView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .tint(settings.accentColor)
+                .tint(settings.controlTint)
             } else {
                 Button {
                     advance(by: 1)
@@ -195,7 +204,7 @@ struct OnboardingView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .tint(settings.accentColor)
+                .tint(settings.controlTint)
             }
         }
 
@@ -230,14 +239,17 @@ struct OnboardingView: View {
 
     private func advance(by delta: Int) {
         let next = max(0, min(Step.allCases.count - 1, step.rawValue + delta))
-        if let s = Step(rawValue: next) { step = s }
+        if let s = Step(rawValue: next) { state.step = s }
     }
 
     private func finish() {
-        if let focus = focusText.nilIfBlank {
+        // Going through the pages again must not restart today's focus.
+        if let focus = focusText.nilIfBlank, focus != journal.primaryFocus {
             journal.startDay(with: focus)
         }
+        state.saveProfile(to: profiles)
         settings.completeOnboarding()
+        state.restart()
     }
 }
 
@@ -295,7 +307,7 @@ struct PermissionRow: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.small)
-            .tint(accentColor)
+            .tint(accentColor.controlTint)
             .disabled(requesting)
         case .denied:
             Button("Open Settings") {

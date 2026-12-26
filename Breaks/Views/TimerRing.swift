@@ -17,7 +17,7 @@ struct TimerRing: View {
     var body: some View {
         ZStack {
             Circle()
-                .stroke(Color.white.opacity(0.08), lineWidth: 3)
+                .stroke(Color.ink.opacity(0.08), lineWidth: 3)
             Circle()
                 .trim(from: 0, to: progress)
                 .stroke(accentColor, style: StrokeStyle(lineWidth: 3, lineCap: .round))
@@ -78,7 +78,7 @@ struct FlowBudgetView: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(Capsule().fill(Color.white.opacity(0.06)))
+        .background(Capsule().fill(Color.ink.opacity(0.06)))
         .contextMenu {
             Button("Clear saved break time") { timer.clearFlowBudget() }
         }

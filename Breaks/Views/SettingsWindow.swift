@@ -103,7 +103,7 @@ struct SettingsWindow: View {
             .navigationSplitViewColumnWidth(min: 540, ideal: 600)
         }
         .frame(minHeight: 520, idealHeight: 600)
-        .tint(timer.settings.accentColor)
+        .tint(timer.settings.controlTint)
         .background(SettingsWindowChrome())
         .onAppear {
             timer.settings.refreshLaunchAtLoginStatus()
@@ -376,7 +376,7 @@ private struct GeneralTab: View {
                         DurationPresetButton(
                             preset: preset,
                             selected: isSelected(preset),
-                            accentColor: settings.accentColor
+                            accentColor: settings.controlTint
                         ) {
                             settings.applyPreset(preset)
                         }
@@ -454,12 +454,17 @@ private struct AppearanceTab: View {
                     .foregroundStyle(.secondary)
             }
 
+            ThemeSection(settings: settings)
+
             Section("Color") {
                 HStack {
                     Text("Focus color")
                     Spacer()
+                    if settings.customAccentColor != nil {
+                        Button("Use theme color") { settings.useThemeAccentColor() }
+                    }
                     ColorPicker("", selection: Binding(
-                        get: { settings.accentColor },
+                        get: { settings.customAccentColor ?? settings.theme.palette.focus },
                         set: { settings.setAccentColor($0) }
                     ), supportsOpacity: false)
                     .labelsHidden()
@@ -670,7 +675,7 @@ private struct MiscTab: View {
                 ForEach(library.suggestions) { s in
                     BreakSuggestionEditorRow(
                         suggestion: s,
-                        accentColor: settings.accentColor,
+                        accentColor: settings.controlTint,
                         onChange: { library.update($0) },
                         onDelete: { library.remove(s.id) }
                     )
@@ -704,7 +709,7 @@ private struct MiscTab: View {
                     } label: {
                         Image(systemName: "play.circle.fill")
                             .font(.system(size: 18))
-                            .foregroundStyle(settings.accentColor)
+                            .foregroundStyle(settings.controlTint)
                     }
                     .buttonStyle(.plain)
                 }
@@ -724,7 +729,7 @@ private struct MiscTab: View {
             UpdatesSection()
 
             Section("Permissions") {
-                PermissionRow(permissions: permissions, accentColor: settings.accentColor)
+                PermissionRow(permissions: permissions, accentColor: settings.controlTint)
             }
 
             Section("Data") {
@@ -737,6 +742,17 @@ private struct MiscTab: View {
                     }
                 }
                 Text("Save your full focus journal as a portable .md file. Nothing leaves your Mac.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Welcome") {
+                Button("Show welcome again") {
+                    OnboardingState.shared.restart()
+                    settings.hasCompletedOnboarding = false
+                    BreaksAppDelegate.showPopover()
+                }
+                Text("Includes Obsidian setup. Your tasks, history and profiles are kept.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

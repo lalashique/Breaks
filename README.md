@@ -29,6 +29,7 @@ I built Breaks because every other timer either nagged me too much, hid in a Doc
 - Per-project stats. Tap any project in the weekly review to see week / month / all-time minutes, a 7-day chart, and outcome breakdown.
 - Flow: a count-up timer that earns break time as you focus.
 - Tasks with project tags and estimated sessions.
+- Six popover themes, light and dark, that can follow your Mac.
 - Updates itself, after asking you first.
 - Profiles that save focus blocks to the daily notes of different Obsidian vaults.
 - Cycle templates. Six built-in presets — Pomodoro, 52/17, Deep Work, Flowtime (90/20), Ultradian, Quick — and you can still tune the durations yourself.

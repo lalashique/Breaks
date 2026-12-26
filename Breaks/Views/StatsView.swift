@@ -341,7 +341,7 @@ struct WeeklyReviewView: View {
                             Capsule()
                                 .fill(Color.secondary.opacity(0.14))
                             Capsule()
-                                .fill(Color.accentColor.opacity(0.75))
+                                .fill(.tint.opacity(0.75))
                                 .frame(width: proxy.size.width * barProgress(for: day))
                         }
                     }
@@ -720,7 +720,7 @@ struct AIJournalChatView: View {
                 .padding(.vertical, 5)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(msg.role == .user ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.10))
+                        .fill(msg.role == .user ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(Color.secondary.opacity(0.10)))
                 )
                 .fixedSize(horizontal: false, vertical: true)
             if msg.role == .assistant { Spacer(minLength: 24) }

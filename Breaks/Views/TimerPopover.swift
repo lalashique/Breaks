@@ -25,7 +25,7 @@ struct TimerPopover: View {
         ZStack {
             switch currentPage {
             case .onboarding:
-                OnboardingView(settings: settings, journal: timer.journal)
+                OnboardingView(settings: settings, journal: timer.journal, profiles: timer.profiles, notes: timer.notes)
                     .transition(pageTransition(forward: true))
             case .stats:
                 StatsView(history: timer.history, journal: timer.journal, settings: settings, projects: timer.projects, showing: $showingStats)
@@ -52,11 +52,12 @@ struct TimerPopover: View {
         // The gradient is opaque, so opt out of the window's vibrancy: with it,
         // text colors are blended against a material that is not visible.
         .environment(\.backgroundMaterial, nil)
-        .modifier(PhaseGradientBackground(tint: settings.phaseColor(for: timer.mode)))
+        .background(ThemeBackground(palette: settings.theme.palette, tint: settings.phaseColor(for: timer.mode)).ignoresSafeArea())
+        .tint(settings.accentColor)
         .animationsEnabled(settings.animationsEnabled)
-        // The background is always dark. preferredColorScheme only asks the window,
-        // and the menu bar window ignores it when the Mac is in light mode.
-        .environment(\.colorScheme, .dark)
+        // The theme decides light or dark, not the Mac. preferredColorScheme only asks
+        // the window, and the menu bar window ignores it.
+        .environment(\.colorScheme, settings.theme.colorScheme)
         .onAppear {
             PopoverPresence.isOpen = true
             timer.notes.flush()

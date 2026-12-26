@@ -84,7 +84,7 @@ struct TimerContent: View {
             controls
 
             Rectangle()
-                .fill(Color.white.opacity(0.08))
+                .fill(Color.ink.opacity(0.08))
                 .frame(height: 0.5)
                 .padding(.top, 2)
 
@@ -202,7 +202,7 @@ struct TimerContent: View {
             .disabled(!timer.isRunning && !timer.canStart)
             .help(timer.isRunning ? "Pause" : startButtonTitle)
             .accessibilityLabel(timer.isRunning ? "Pause" : startButtonTitle)
-            .buttonStyle(HapticPrimaryButtonStyle(tint: .white))
+            .buttonStyle(HapticPrimaryButtonStyle())
             .frame(width: 84)
             .animation(.spring(response: 0.32, dampingFraction: 0.78), value: timer.isRunning)
 
@@ -260,7 +260,7 @@ struct MorningCheckIn: View {
                     .help("Resume yesterday's focus")
                 }
             }
-            .tint(accentColor)
+            .tint(accentColor.controlTint)
             if let previousFocus = journal.previousFocus {
                 Text("Pick up: \(previousFocus)")
                     .font(.caption2)
@@ -346,7 +346,7 @@ struct TodayDashboard: View {
                     .frame(width: 22, height: 22)
                     .background(
                         Circle()
-                            .fill(Color.white.opacity(expanded ? 0.14 : 0.05))
+                            .fill(Color.ink.opacity(expanded ? 0.14 : 0.05))
                     )
             }
             .buttonStyle(.plain)
@@ -359,7 +359,7 @@ struct TodayDashboard: View {
         HStack(spacing: 6) {
             ForEach(0..<journal.dailyGoal, id: \.self) { index in
                 Circle()
-                    .fill(index < completed ? Color.white : Color.white.opacity(0.18))
+                    .fill(index < completed ? Color.ink : Color.ink.opacity(0.18))
                     .frame(width: 5, height: 5)
                     .animation(.spring(response: 0.4, dampingFraction: 0.75).delay(Double(index) * 0.03),
                                value: completed)
@@ -398,7 +398,7 @@ struct TodayDashboard: View {
                     .help("Cancel")
                 }
                 .controlSize(.small)
-                .tint(accentColor)
+                .tint(accentColor.controlTint)
             }
 
             HStack {
@@ -504,6 +504,7 @@ struct TodayDashboard: View {
 struct ProjectBadge: View {
     let name: String
     let color: Color
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Text(name)
@@ -511,7 +512,8 @@ struct ProjectBadge: View {
             .textCase(.uppercase)
             .tracking(1)
             .lineLimit(1)
-            .foregroundStyle(color)
+            // Project colours are picked for dark themes; keep the small text readable on light ones.
+            .foregroundStyle(colorScheme == .dark ? color : color.darkened(toContrast: 6))
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
             .background(

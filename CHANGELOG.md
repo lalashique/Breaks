@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-26
+
+- Themes for the popover: Ember (the current look), Midnight, Forest, Mono, Black and Light, in Settings → Appearance. Match system switches between one for light mode and one for dark mode.
+- The welcome pages now offer to connect an Obsidian vault. See them again with Settings → More → "Show welcome again".
+- Each theme has its own focus color. A color you picked yourself is kept until you choose "Use theme color".
+
 ## [1.5.1] - 2026-12-26
 
 - Fixed: the popover text was black on a dark background when the Mac was in light mode.

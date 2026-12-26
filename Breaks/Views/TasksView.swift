@@ -157,7 +157,7 @@ private struct TaskForm: View {
                     .help("Pick a project")
                 }
             }
-            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5)
+            Rectangle().fill(Color.ink.opacity(0.08)).frame(height: 0.5)
             HStack(spacing: 8) {
                 Text("Est. sessions")
                     .font(.system(size: 9, weight: .bold))
@@ -180,10 +180,10 @@ private struct TaskForm: View {
                 Button(action: submit) {
                     Text(isEditing ? "Save" : "Add")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(canSave ? .black : .secondary)
+                        .foregroundStyle(canSave ? AnyShapeStyle(Color.onInk) : AnyShapeStyle(.secondary))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 6)
-                        .background(Capsule().fill(Color.white.opacity(canSave ? 1 : 0.08)))
+                        .background(Capsule().fill(Color.ink.opacity(canSave ? 1 : 0.08)))
                 }
                 .buttonStyle(PressableButtonStyle())
                 .disabled(!canSave)
@@ -191,8 +191,8 @@ private struct TaskForm: View {
         }
         .textFieldStyle(.plain)
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.07)))
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.ink.opacity(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.ink.opacity(0.07)))
         .onAppear { titleFocused = true }
     }
 
@@ -204,7 +204,7 @@ private struct TaskForm: View {
             Image(systemName: symbol)
                 .font(.system(size: 9, weight: .bold))
                 .frame(width: 22, height: 22)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(0.08)))
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.ink.opacity(0.08)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -282,7 +282,7 @@ private struct TaskRow: View {
         }
         .padding(.horizontal, 12)
         .frame(maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(isActive ? 0.11 : 0.04)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.ink.opacity(isActive ? 0.11 : 0.04)))
         .overlay(alignment: .leading) {
             if isActive {
                 Capsule().fill(accentColor).frame(width: 3, height: 20)
@@ -304,7 +304,7 @@ struct SessionDots: View {
         HStack(spacing: 5) {
             ForEach(0..<(total <= 6 ? total : 0), id: \.self) { index in
                 Circle()
-                    .fill(Color.white.opacity(index < completed ? 1 : 0.18))
+                    .fill(Color.ink.opacity(index < completed ? 1 : 0.18))
                     .frame(width: 5, height: 5)
             }
             Text("\(completed)/\(total)")

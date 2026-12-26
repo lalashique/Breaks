@@ -8,6 +8,7 @@
 import SwiftUI
 import Combine
 import Carbon
+import AppKit
 
 // MARK: - Settings Model
 
@@ -31,6 +32,13 @@ final class TimerSettings: ObservableObject {
     @Published var flowFocusPerBreak: Int { didSet { ud.set(flowFocusPerBreak, forKey: "flowFocusPerBreak") } }
     /// Popover motion. Off saves most of the CPU used while the popover is open.
     @Published var animationsEnabled: Bool { didSet { ud.set(animationsEnabled, forKey: "animationsEnabled") } }
+    /// The popover theme when `matchesSystemTheme` is off.
+    @Published var singleTheme: PopoverTheme { didSet { ud.set(singleTheme.rawValue, forKey: "theme") } }
+    @Published var matchesSystemTheme: Bool { didSet { ud.set(matchesSystemTheme, forKey: "matchesSystemTheme") } }
+    @Published var lightModeTheme: PopoverTheme { didSet { ud.set(lightModeTheme.rawValue, forKey: "lightModeTheme") } }
+    @Published var darkModeTheme: PopoverTheme { didSet { ud.set(darkModeTheme.rawValue, forKey: "darkModeTheme") } }
+    @Published private(set) var systemIsDark = true
+    /// A focus colour the user picked, or empty to use the theme's.
     @Published var accentColorHex: String { didSet { ud.set(accentColorHex, forKey: "accentColorHex") } }
     @Published var hasCompletedOnboarding: Bool { didSet { ud.set(hasCompletedOnboarding, forKey: "hasCompletedOnboarding") } }
     @Published var idleDetectionEnabled: Bool { didSet { ud.set(idleDetectionEnabled, forKey: "idleDetectionEnabled") } }
@@ -48,6 +56,7 @@ final class TimerSettings: ObservableObject {
     @Published private(set) var loginItemError: String?
 
     private let ud = UserDefaults.shared
+    private var appearanceObserver: AnyCancellable?
 
     init() {
         let ud = UserDefaults.shared
@@ -63,7 +72,15 @@ final class TimerSettings: ObservableObject {
         flowFocusPerBreak = max(1, (ud.object(forKey: "flowFocusPerBreak") as? Int) ?? 5)
         animationsEnabled = (ud.object(forKey: "animationsEnabled") as? Bool) ?? false
         let storedAccent = ud.object(forKey: "accentColorHex") as? String
-        accentColorHex   = (storedAccent == nil || storedAccent == "AccentColor") ? "#EC6A5E" : storedAccent!
+        // "#EC6A5E" was the default before themes existed, so it follows the theme now.
+        accentColorHex   = (storedAccent == nil || storedAccent == "AccentColor" || storedAccent == "#EC6A5E") ? "" : storedAccent!
+        func theme(_ key: String, _ fallback: PopoverTheme) -> PopoverTheme {
+            (ud.string(forKey: key)).flatMap(PopoverTheme.init(rawValue:)) ?? fallback
+        }
+        singleTheme      = theme("theme", .ember)
+        matchesSystemTheme = (ud.object(forKey: "matchesSystemTheme") as? Bool) ?? false
+        lightModeTheme   = theme("lightModeTheme", .light)
+        darkModeTheme    = theme("darkModeTheme", .ember)
         hasCompletedOnboarding = (ud.object(forKey: "hasCompletedOnboarding") as? Bool) ?? false
         idleDetectionEnabled = (ud.object(forKey: "idleDetectionEnabled") as? Bool) ?? true
         idleThresholdMinutes = (ud.object(forKey: "idleThresholdMinutes") as? Int) ?? 5
@@ -77,6 +94,18 @@ final class TimerSettings: ObservableObject {
         calendarExportEnabled = (ud.object(forKey: "calendarExportEnabled") as? Bool) ?? false
         calendarExportIdentifier = (ud.object(forKey: "calendarExportIdentifier") as? String) ?? ""
         launchAtLogin    = LoginItemController.isEnabled
+        followSystemAppearance()
+    }
+
+    /// NSApp isn't ready while the app struct is being created, so wait for launch.
+    private func followSystemAppearance() {
+        appearanceObserver = NotificationCenter.default
+            .publisher(for: NSApplication.didFinishLaunchingNotification)
+            .first()
+            .flatMap { _ in NSApplication.shared.publisher(for: \.effectiveAppearance, options: [.initial, .new]) }
+            .map { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+            .removeDuplicates()
+            .sink { [weak self] isDark in self?.systemIsDark = isDark }
     }
 
     func minutes(for mode: BreakTimer.Mode) -> Int {
@@ -88,25 +117,35 @@ final class TimerSettings: ObservableObject {
         }
     }
 
-    var accentColor: Color {
-        Color(hex: accentColorHex) ?? .accentColor
+    var theme: PopoverTheme {
+        guard matchesSystemTheme else { return singleTheme }
+        return systemIsDark ? darkModeTheme : lightModeTheme
     }
+
+    var customAccentColor: Color? { Color(hex: accentColorHex) }
+
+    /// The focus colour: the user's own, or the theme's. A light colour picked for
+    /// a dark theme is darkened on a light one so text in it stays readable.
+    var accentColor: Color {
+        guard let custom = customAccentColor else { return theme.palette.focus }
+        return theme.palette.isDark ? custom : custom.darkened(toContrast: 5, against: theme.palette.base)
+    }
+
+    /// The focus colour for switches and filled buttons.
+    var controlTint: Color { accentColor.controlTint }
 
     /// Focus uses the user's accent; breaks have their own colours so the
     /// current phase is recognisable at a glance.
     func phaseColor(for mode: BreakTimer.Mode) -> Color {
-        switch mode {
-        case .work: return accentColor
-        case .flow: return .flowPhase
-        case .shortBreak: return .shortBreakPhase
-        case .longBreak: return .longBreakPhase
-        }
+        mode == .work ? accentColor : theme.color(for: mode)
     }
 
     func setAccentColor(_ color: Color) {
         guard let hex = color.toHex() else { return }
         accentColorHex = hex
     }
+
+    func useThemeAccentColor() { accentColorHex = "" }
 
     func completeOnboarding() {
         hasCompletedOnboarding = true

@@ -11,26 +11,26 @@ extension View {
     }
 }
 
-/// Dark backdrop warmed by the current phase colour. A static, opaque gradient
-/// so it costs nothing to keep on screen, unlike a live blur or glass effect.
-struct PhaseGradientBackground: ViewModifier {
+/// Backdrop tinted by the current phase colour. A static, opaque gradient so it
+/// costs nothing to keep on screen, unlike a live blur or glass effect.
+struct ThemeBackground: View {
+    let palette: PopoverTheme.Palette
     let tint: Color
 
-    func body(content: Content) -> some View {
-        content.background {
-            ZStack {
-                Color.popoverBase
+    var body: some View {
+        ZStack {
+            palette.base
+            if palette.glow > 0 {
                 LinearGradient(
                     stops: [
-                        .init(color: tint.opacity(0.03), location: 0),
-                        .init(color: tint.opacity(0.22), location: 0.62),
-                        .init(color: tint.opacity(0.10), location: 1)
+                        .init(color: tint.opacity(0.03 * palette.glow), location: 0),
+                        .init(color: tint.opacity(0.22 * palette.glow), location: 0.62),
+                        .init(color: tint.opacity(0.10 * palette.glow), location: 1)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
             }
-            .ignoresSafeArea()
         }
     }
 }

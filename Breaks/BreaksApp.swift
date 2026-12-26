@@ -35,7 +35,7 @@ struct BreaksApp: App {
 
         Settings {
             SettingsWindow(timer: timer, hotkeyManager: hotkeyManager)
-                .tint(timer.settings.accentColor)
+                .tint(timer.settings.controlTint)
         }
     }
 }
@@ -63,6 +63,31 @@ struct MenuBarLabel: View {
 }
 
 final class BreaksAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    /// SwiftUI wraps the delegate, so `NSApp.delegate` can't be cast to this class.
+    private static weak var current: BreaksAppDelegate?
+
+    /// Opens the popover if it isn't already open.
+    static func showPopover() {
+        DispatchQueue.main.async { current?.openMenuBarPopover() }
+    }
+
+    /// Runs something that shows its own window, with the popover out of the way:
+    /// it floats above normal windows and closes when another one is clicked.
+    static func withPopoverHidden(_ work: () -> Void) {
+        if popoverIsVisible { statusBarButton?.performClick(nil) }
+        work()
+        showPopover()
+    }
+
+    /// The button's own state can be out of date after the popover closes itself.
+    private static var popoverIsVisible: Bool {
+        NSApp.windows.contains { $0.isVisible && String(describing: type(of: $0)).hasPrefix("MenuBarExtraWindow") }
+    }
+
+    private static var statusBarButton: NSStatusBarButton? {
+        NSApp.windows.lazy.compactMap { findStatusBarButton(in: $0.contentView) }.first
+    }
+
     func applicationWillFinishLaunching(_ notification: Notification) {
         let me = Bundle.main.bundleIdentifier ?? "com.gjinprelvukaj.Breaks"
         let myPID = ProcessInfo.processInfo.processIdentifier
@@ -77,6 +102,7 @@ final class BreaksAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificati
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Self.current = self
         AppUpdater.shared.start()
     }
 
@@ -110,13 +136,14 @@ final class BreaksAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificati
         completionHandler()
     }
 
-    private func openMenuBarPopover() {
+    private func openMenuBarPopover(attemptsLeft: Int = 3) {
         NSApp.activate(ignoringOtherApps: true)
-        guard let button = NSApp.windows.lazy
-            .compactMap({ Self.findStatusBarButton(in: $0.contentView) })
-            .first else { return }
-        if button.window?.isVisible == true && button.state == .on { return }
-        button.performClick(nil)
+        guard !Self.popoverIsVisible, attemptsLeft > 0 else { return }
+        Self.statusBarButton?.performClick(nil)
+        // With an out-of-date button the first click only resets it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            self?.openMenuBarPopover(attemptsLeft: attemptsLeft - 1)
+        }
     }
 
     private static func findStatusBarButton(in view: NSView?) -> NSStatusBarButton? {

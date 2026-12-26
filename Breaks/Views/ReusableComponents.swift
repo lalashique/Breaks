@@ -99,7 +99,7 @@ struct ModeSegmentedPicker: View {
                     .background {
                         if selected {
                             Capsule()
-                                .fill(Color.white.opacity(0.10))
+                                .fill(Color.ink.opacity(0.10))
                                 .matchedGeometryEffect(id: "selection", in: pillNamespace)
                         }
                     }
@@ -111,7 +111,7 @@ struct ModeSegmentedPicker: View {
         .padding(2)
         .background(
             Capsule()
-                .fill(Color.white.opacity(0.05))
+                .fill(Color.ink.opacity(0.05))
         )
     }
 }

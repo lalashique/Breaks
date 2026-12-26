@@ -16,14 +16,6 @@ extension Animation {
     static let breaksGentle = Animation.spring(response: 0.42, dampingFraction: 0.85)
 }
 
-extension Color {
-    static let flowPhase = Color(red: 0.69, green: 0.56, blue: 0.95)
-    static let shortBreakPhase = Color(red: 0.36, green: 0.76, blue: 0.66)
-    static let longBreakPhase = Color(red: 0.45, green: 0.62, blue: 0.95)
-    /// Near-black base of the popover gradient.
-    static let popoverBase = Color(red: 0.055, green: 0.05, blue: 0.05)
-}
-
 extension View {
     /// Turns off every animation in this subtree, including nested
     /// `.animation(_:value:)` modifiers and `withAnimation` calls.

@@ -229,23 +229,15 @@ private struct ProfileSection: View {
     }
 
     private func chooseVault() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.prompt = "Use Vault"
-        panel.message = "Choose the Obsidian vault for \(profile.name)."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            let bookmark = try ObsidianVault.bookmark(for: url)
-            problem = ObsidianVault(root: url).hasObsidianFolder
-                ? nil
-                : "This folder has no Obsidian settings. Choose the vault's top folder unless this is intended."
+            guard let vault = try VaultPicker.choose(for: profile.name) else { return }
+            problem = vault.warning
             change {
-                $0.vaultBookmark = bookmark
-                $0.vaultPath = url.path
+                $0.vaultBookmark = vault.bookmark
+                $0.vaultPath = vault.path
             }
         } catch {
-            problem = "Access to the folder could not be kept: \(error.localizedDescription)"
+            problem = error.localizedDescription
         }
     }
 }

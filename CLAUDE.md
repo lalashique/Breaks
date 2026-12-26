@@ -90,6 +90,14 @@ Modes are `Mode.work | .shortBreak | .longBreak`; the cycle advances based on `c
 - `FocusJournal.onBlockLogged` hands finished blocks to `DailyNoteExporter`, which queues the line in `UserDefaults` (`dailyNoteQueue`) and removes it once it is in the note. It retries on new blocks, launch, wake, popover open and every 5 minutes while something waits.
 - `DailyNoteDocument` works on bytes and only inserts. Keep it that way: users' notes must not be rewritten. `ObsidianVault` does the file access; `MomentFormat` handles note name patterns.
 
+### Welcome pages
+- `OnboardingState.shared` holds the page and the draft profile, because the folder picker can close the popover. `saveProfile` adds the profile only if a vault was chosen. `VaultPicker` is shared with Settings; `BreaksAppDelegate.withPopoverHidden` closes the popover for the picker, which it would otherwise cover, and reopens it.
+
+### Themes
+- `PopoverTheme` (`Style/PopoverTheme.swift`) holds the palettes; `TimerSettings.theme` picks one, following the system if `matchesSystemTheme` is on. An empty `accentColorHex` means "use the theme's focus colour".
+- In popover views use `Color.ink` (with an opacity) instead of white, `Color.onInk` on top of it, and `settings.phaseColor(for:)`. Filled buttons use `controlTint`, which keeps white text readable. The Settings window follows the Mac, not the theme.
+- The theme sets `\.colorScheme` on the popover's contents. `preferredColorScheme` does not work in the menu bar window.
+
 ### Updates (Sparkle)
 - `AppUpdater` (`System/Updates/`) wraps Sparkle; `UpdateViews.swift` has the popover line and the Settings section. Scheduled checks never open a window. Code compiles without Sparkle (`#if canImport`), which is what the Xcode project does: it has no Sparkle package, so those builds can't update.
 - `scripts/release/build.sh <version> <folder>` builds and signs without Xcode; `release.sh` also makes the signed zip and `appcast.xml`, and uploads only with `--publish`. Settings are in `config.sh`; an empty `REPO` means no update address.
