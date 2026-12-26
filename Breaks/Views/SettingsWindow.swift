@@ -14,7 +14,7 @@ struct SettingsWindow: View {
     @State private var selection: Category = .general
 
     enum Category: String, CaseIterable, Identifiable, Hashable {
-        case general, appearance, shortcuts, projects, misc
+        case general, appearance, shortcuts, projects, profiles, misc
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -22,6 +22,7 @@ struct SettingsWindow: View {
             case .appearance: return "Appearance"
             case .shortcuts: return "Shortcuts"
             case .projects: return "Projects"
+            case .profiles: return "Profiles"
             case .misc: return "More"
             }
         }
@@ -31,6 +32,7 @@ struct SettingsWindow: View {
             case .appearance: return "paintbrush"
             case .shortcuts: return "command"
             case .projects: return "folder"
+            case .profiles: return "person.2"
             case .misc: return "ellipsis.circle"
             }
         }
@@ -40,6 +42,7 @@ struct SettingsWindow: View {
             case .appearance: return .pink
             case .shortcuts: return .orange
             case .projects: return .blue
+            case .profiles: return .purple
             case .misc: return .gray
             }
         }
@@ -49,7 +52,8 @@ struct SettingsWindow: View {
             case .appearance: return "Window, color, and theme"
             case .shortcuts: return "Global keyboard hotkeys"
             case .projects: return "Tag focus blocks by project"
-            case .misc: return "Idle, automation, calendar, sounds"
+            case .profiles: return "Save focus blocks to Obsidian daily notes"
+            case .misc: return "Updates, idle, calendar, sounds"
             }
         }
     }
@@ -64,7 +68,7 @@ struct SettingsWindow: View {
         Group(id: "setup", title: "Setup",
               items: [.general, .appearance, .shortcuts]),
         Group(id: "more", title: "More",
-              items: [.projects, .misc])
+              items: [.projects, .profiles, .misc])
     ]
 
     var body: some View {
@@ -122,6 +126,8 @@ struct SettingsWindow: View {
             ShortcutsTab(settings: timer.settings, hotkeyManager: hotkeyManager)
         case .projects:
             ProjectsTab(projects: timer.projects)
+        case .profiles:
+            ProfilesTab(profiles: timer.profiles, notes: timer.notes)
         case .misc:
             MiscTab(
                 settings: timer.settings,
@@ -714,6 +720,8 @@ private struct MiscTab: View {
                         .frame(width: 36, alignment: .trailing)
                 }
             }
+
+            UpdatesSection()
 
             Section("Permissions") {
                 PermissionRow(permissions: permissions, accentColor: settings.accentColor)

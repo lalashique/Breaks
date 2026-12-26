@@ -25,6 +25,9 @@ struct FocusBlockLog: Codable, Identifiable {
     var outcome: FocusOutcome
     let projectID: UUID?
     let projectName: String?
+    /// Missing in blocks logged by older versions.
+    let start: Date?
+    let profileID: UUID?
 
     init(id: UUID = UUID(),
          date: Date,
@@ -32,7 +35,9 @@ struct FocusBlockLog: Codable, Identifiable {
          minutes: Int,
          outcome: FocusOutcome,
          projectID: UUID? = nil,
-         projectName: String? = nil) {
+         projectName: String? = nil,
+         start: Date? = nil,
+         profileID: UUID? = nil) {
         self.id = id
         self.date = date
         self.label = label
@@ -40,6 +45,8 @@ struct FocusBlockLog: Codable, Identifiable {
         self.outcome = outcome
         self.projectID = projectID
         self.projectName = projectName
+        self.start = start
+        self.profileID = profileID
     }
 }
 
@@ -82,6 +89,8 @@ final class FocusJournal: ObservableObject {
     @Published private(set) var pendingBlock: FocusBlockLog?
     @Published var currentProjectID: UUID? { didSet { save() } }
     weak var projectLibrary: FocusProjectLibrary?
+    /// Called once a block is final, after rating or when it is kept unrated.
+    var onBlockLogged: ((FocusBlockLog) -> Void)?
 
     private let ud = UserDefaults.shared
     private let key = "focusJournalState"
@@ -173,16 +182,18 @@ final class FocusJournal: ObservableObject {
         resolvePendingBlock(as: .good)
     }
 
-    func recordCompletedWork(minutes: Int) {
+    func recordCompletedWork(minutes: Int, start: Date? = nil, end: Date = Date(), profileID: UUID? = nil) {
         keepPendingBlock()
         let project = projectLibrary?.project(for: currentProjectID)
         pendingBlock = FocusBlockLog(
-            date: Date(),
+            date: end,
             label: effectiveBlockLabel,
             minutes: minutes,
             outcome: .good,
             projectID: project?.id,
-            projectName: project?.name
+            projectName: project?.name,
+            start: start,
+            profileID: profileID
         )
         save()
     }
@@ -193,6 +204,7 @@ final class FocusJournal: ObservableObject {
         block.outcome = outcome
         if keepLog {
             blockLogs.append(block)
+            onBlockLogged?(block)
         } else {
             save()
         }

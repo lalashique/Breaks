@@ -73,6 +73,8 @@ final class BreakTimer: ObservableObject {
     let calendarExporter = CalendarExporter()
     let projects = FocusProjectLibrary()
     let tasks = FocusTaskLibrary()
+    let profiles: FocusProfileLibrary
+    let notes: DailyNoteExporter
 
     @Published private(set) var mode: Mode
     @Published private(set) var duration: Int
@@ -99,6 +101,9 @@ final class BreakTimer: ObservableObject {
     private var lastFlowCheckpoint = 0
     private var pendingBlockCountsTowardCycle = true
     private var pendingTaskID: UUID?
+    /// When the current focus block first started, and the profile it belongs to.
+    private var blockStart: Date?
+    @Published private(set) var blockProfileID: UUID?
     private var ticker: Timer?
     private var endDate: Date?
     private var permissionRequested = false
@@ -109,6 +114,9 @@ final class BreakTimer: ObservableObject {
         self.now = now
         let s = TimerSettings()
         self.settings = s
+        let profiles = FocusProfileLibrary()
+        self.profiles = profiles
+        self.notes = DailyNoteExporter(profiles: profiles)
         journal.projectLibrary = projects
         let ud = UserDefaults.shared
         let restoredMode = Mode(rawValue: (ud.object(forKey: TimerStorageKey.mode) as? String) ?? s.lastMode) ?? .work
@@ -120,6 +128,8 @@ final class BreakTimer: ObservableObject {
         self.isFlowBreak = flowBreakDuration != nil
         self.duration = d
         self.completedWorkSessions = (ud.object(forKey: TimerStorageKey.completedWorkSessions) as? Int) ?? 0
+        self.blockStart = ud.object(forKey: TimerStorageKey.blockStart) as? Date
+        self.blockProfileID = ud.string(forKey: TimerStorageKey.blockProfileID).flatMap(UUID.init)
 
         if restoredMode == .flow {
             // Time while the app was not running is not focus time, so an
@@ -140,6 +150,7 @@ final class BreakTimer: ObservableObject {
             self.remaining = savedRemaining
         } else {
             self.remaining = d
+            clearBlock()
             clearExpiredRunningState()
             if isFlowBreak {
                 isFlowBreak = false
@@ -147,6 +158,8 @@ final class BreakTimer: ObservableObject {
             }
         }
         clock.remaining = remaining
+        journal.onBlockLogged = { [notes] in notes.add($0) }
+        notes.flush()
         // Carry the active task into a new day.
         if journal.needsCheckIn { focusOnActiveTask() }
 
@@ -209,6 +222,7 @@ final class BreakTimer: ObservableObject {
         if self.mode == .flow { finishFlowSession() }
         if isFlowBreak { endFlowBreak() }
         stopTicker()
+        clearBlock()
         self.mode = mode
         settings.lastMode = mode.rawValue
         let d = settings.minutes(for: mode) * 60
@@ -224,6 +238,10 @@ final class BreakTimer: ObservableObject {
         }
         idlePrompt = nil
         isRunning = true
+        if !mode.isBreak, blockStart == nil {
+            blockStart = now()
+            blockProfileID = profiles.activeID
+        }
         if mode == .flow {
             flowStart = now().addingTimeInterval(-TimeInterval(remaining))
             lastFlowCheckpoint = remaining
@@ -250,6 +268,7 @@ final class BreakTimer: ObservableObject {
             return
         }
         stopTicker()
+        clearBlock()
         remaining = duration
         persistTimerState()
     }
@@ -308,6 +327,7 @@ final class BreakTimer: ObservableObject {
         flowBudget = FlowBudget(now: now())
         history.clearToday()
         journal.resetToday()
+        notes.discardToday()
         tasks.setActive(nil)
         pendingTaskID = nil
         setMode(.work)
@@ -385,6 +405,7 @@ final class BreakTimer: ObservableObject {
             FlowBudget.earned(focusSeconds: focused, focusPerBreak: settings.flowFocusPerBreak),
             now: now()
         )
+        defer { clearBlock() }
         guard focused >= Self.minimumFlowSeconds else { return }
         recordFocusBlock(minutes: focused / 60, countsTowardCycle: false)
     }
@@ -397,13 +418,21 @@ final class BreakTimer: ObservableObject {
         isFlowBreak = false
     }
 
+    private func clearBlock() {
+        blockStart = nil
+        blockProfileID = nil
+    }
+
     private func recordFocusBlock(minutes: Int, countsTowardCycle: Bool) {
         pendingBlockCountsTowardCycle = countsTowardCycle
         if countsTowardCycle { completedWorkSessions += 1 }
         pendingTaskID = tasks.activeID
         tasks.addSessions(1, to: pendingTaskID)
         history.addCompletion()
-        journal.recordCompletedWork(minutes: minutes)
+        // Without a profile at the start, a profile added meanwhile gets the block.
+        journal.recordCompletedWork(minutes: minutes, start: blockStart, end: now(),
+                                    profileID: blockProfileID ?? profiles.activeID)
+        clearBlock()
         if settings.calendarExportEnabled {
             calendarExporter.exportCompletedSession(
                 title: journal.effectiveBlockLabel,
@@ -420,6 +449,7 @@ final class BreakTimer: ObservableObject {
         if duration != new {
             duration = new
             remaining = new
+            clearBlock()
             persistTimerState()
         }
     }
@@ -541,6 +571,7 @@ final class BreakTimer: ObservableObject {
         case .shortBreak, .longBreak, .flow:
             next = .work
         }
+        clearBlock()
         mode = next
         settings.lastMode = next.rawValue
         let d = settings.minutes(for: next) * 60
@@ -557,6 +588,7 @@ final class BreakTimer: ObservableObject {
     }
 
     @objc private func handleWake() {
+        notes.flush()
         guard isRunning else { return }
         if let endDate, endDate.timeIntervalSince(now()) <= 0 {
             remaining = 0
@@ -586,6 +618,8 @@ final class BreakTimer: ObservableObject {
         } else {
             ud.removeObject(forKey: TimerStorageKey.flowBreakDuration)
         }
+        ud.set(blockStart, forKey: TimerStorageKey.blockStart)
+        ud.set(blockProfileID?.uuidString, forKey: TimerStorageKey.blockProfileID)
         if isRunning, let endDate {
             ud.set(endDate, forKey: TimerStorageKey.endDate)
         } else {

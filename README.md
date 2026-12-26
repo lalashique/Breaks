@@ -2,6 +2,8 @@
 
 A small Pomodoro app that lives in your Mac menu bar.
 
+> **This is a fork** of [Breaks by Gjin Prelvukaj](https://github.com/GjinPrelvukaj/Breaks) (MIT). It adds a count-up flow timer, tasks, full history, Obsidian daily notes, a new popover look and self-updates. The text below is mostly the original author's. Please report problems with this version [here](https://github.com/lalashique/Breaks/issues), not to the original project.
+
 I built Breaks because every other timer either nagged me too much, hid in a Dock icon I never wanted, or treated breaks as an afterthought. This one is the opposite. It's quiet, it remembers what you were focused on, and it actually cares whether the break was any good.
 
 <p align="center">
@@ -27,6 +29,8 @@ I built Breaks because every other timer either nagged me too much, hid in a Doc
 - Per-project stats. Tap any project in the weekly review to see week / month / all-time minutes, a 7-day chart, and outcome breakdown.
 - Flow: a count-up timer that earns break time as you focus.
 - Tasks with project tags and estimated sessions.
+- Updates itself, after asking you first.
+- Profiles that save focus blocks to the daily notes of different Obsidian vaults.
 - Cycle templates. Six built-in presets — Pomodoro, 52/17, Deep Work, Flowtime (90/20), Ultradian, Quick — and you can still tune the durations yourself.
 - Markdown export. Dump your full focus journal to a `.md` file you choose. Daily blocks, outcomes, projects, totals.
 - Custom break suggestions. Edit the short/long break ideas, add your own, and cycle through them from the timer.
@@ -38,24 +42,18 @@ I built Breaks because every other timer either nagged me too much, hid in a Doc
 
 ## Install
 
-**Option A — Mac App Store**
+Download `Breaks-<version>.zip` from [this fork's releases](https://github.com/lalashique/Breaks/releases/latest), unzip it and drag `Breaks.app` into `/Applications`. Later versions install from inside the app.
 
-[![Download on the Mac App Store](https://tools.applemediaservices.com/api/badges/download-on-the-mac-app-store/black/en-us?size=250x83)](https://apps.apple.com/xk/app/breaks-pomodoro-timer/id6766944942?mt=12)
+The app is not notarized by Apple, so macOS may block it the first time. If so, use System Settings → Privacy & Security → Open Anyway.
 
-**Option B — Direct download**
+Requires macOS 13.0 or later on Apple Silicon.
 
-Grab the latest DMG from [Releases](https://github.com/GjinPrelvukaj/Breaks/releases/latest):
-
-1. Download `Breaks.dmg`
-2. Open the DMG and drag `Breaks.app` into `/Applications`
-3. Launch from `/Applications` — no right-click needed, the build is notarized
-
-Requires macOS 13.0 or later. Universal binary (Apple Silicon + Intel).
+The original app, without these additions, is on the [Mac App Store](https://apps.apple.com/xk/app/breaks-pomodoro-timer/id6766944942?mt=12).
 
 ## Build from source
 
 ```sh
-git clone git@gjinprelvukaj.github.com:GjinPrelvukaj/Breaks.git
+git clone -b feat/flumen-look https://github.com/lalashique/Breaks.git
 cd Breaks
 open Breaks.xcodeproj
 ```
@@ -67,6 +65,8 @@ xcodebuild -project Breaks.xcodeproj -scheme Breaks -configuration Debug build
 ```
 
 Requires a recent Xcode.
+
+Xcode builds have no updater. To build the released app without Xcode, use `scripts/release/build.sh <version> <folder>` with your own signing certificate and keys set in `scripts/release/config.sh`.
 
 ## Reset state
 
@@ -122,7 +122,9 @@ Breaks asks for three things:
 - Launch at login, optional, via `SMAppService`. Toggle it in settings.
 - Calendar access, optional, only if you enable completed-session export.
 
-That's it. No accessibility, no automation, no network.
+That's it. No accessibility, no automation.
+
+Network access is used for one thing: checking for a new version once a day and downloading it after you agree. Turn the daily check off in Settings → More → Updates.
 
 ## Roadmap
 

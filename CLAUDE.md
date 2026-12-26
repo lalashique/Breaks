@@ -9,7 +9,7 @@ Breaks is a macOS menu-bar Pomodoro app written in SwiftUI. The codebase is orga
 - Bundle ID: `com.gjinprelvukaj.Breaks`
 - Deployment target: macOS 13.0
 - Swift version: 5.0
-- Sandboxed (`Breaks/Breaks.entitlements`): `com.apple.security.app-sandbox` + `com.apple.security.files.user-selected.read-only`
+- Sandboxed (`Breaks/Breaks.entitlements`): `com.apple.security.app-sandbox` + `com.apple.security.files.user-selected.read-write` + `com.apple.security.files.bookmarks.app-scope` (keeps access to chosen vaults)
 
 ## Build / run
 
@@ -58,6 +58,8 @@ Breaks/
 │   └── LiquidGlassBackgrounds.swift — .glassCard() modifier
 └── System/
     ├── Hotkeys.swift            — HotkeyManager (Carbon RegisterEventHotKey)
+    ├── Obsidian/               — Vault access, daily note editing, save queue
+    ├── Updates/                — AppUpdater (Sparkle)
     ├── LoginItemController.swift — SMAppService wrapper
     └── NotificationPermissions.swift — UNUserNotificationCenter authorization
 ```
@@ -81,6 +83,18 @@ Modes are `Mode.work | .shortBreak | .longBreak`; the cycle advances based on `c
 - Change the active task through `BreakTimer.selectTask/updateTask/setTask(done:)`, not the library, so the journal's focus and project stay in sync.
 - `settings.flowMode` is unrelated: it hides the time in the menu bar.
 - `BreakTimer(now:)` takes a clock, so timer logic can be tested with simulated time.
+
+### Profiles and Obsidian daily notes
+- `FocusProfileLibrary` (`Models/FocusProfile.swift`) holds profiles; each one points to a vault through a security-scoped bookmark. They are independent of projects.
+- A block belongs to the profile that was active when it started (`BreakTimer.blockStart`, `blockProfileID`; both survive a relaunch). `clearBlock()` must run wherever a block ends or is discarded.
+- `FocusJournal.onBlockLogged` hands finished blocks to `DailyNoteExporter`, which queues the line in `UserDefaults` (`dailyNoteQueue`) and removes it once it is in the note. It retries on new blocks, launch, wake, popover open and every 5 minutes while something waits.
+- `DailyNoteDocument` works on bytes and only inserts. Keep it that way: users' notes must not be rewritten. `ObsidianVault` does the file access; `MomentFormat` handles note name patterns.
+
+### Updates (Sparkle)
+- `AppUpdater` (`System/Updates/`) wraps Sparkle; `UpdateViews.swift` has the popover line and the Settings section. Scheduled checks never open a window. Code compiles without Sparkle (`#if canImport`), which is what the Xcode project does: it has no Sparkle package, so those builds can't update.
+- `scripts/release/build.sh <version> <folder>` builds and signs without Xcode; `release.sh` also makes the signed zip and `appcast.xml`, and uploads only with `--publish`. Settings are in `config.sh`; an empty `REPO` means no update address.
+- The Sparkle key (Keychain account `breaksfork`) and the "Breaks Fork Signing" certificate live only in the login Keychain. Without them, installed copies can't be updated. Never change the bundle id: data and vault access are tied to it.
+- Extra entitlements (network, Sparkle's mach-lookup names) are added by `build.sh`, not in `Breaks.entitlements`.
 
 ### Tick decoupling (important when editing timer UI)
 `BreakTimer.remaining` is a `@Published` property that **only updates at action boundaries** (start/pause/reset/setMode/fire). Per-second tick updates go to `clock.remaining` (a separate `ObservableObject`). This is intentional: it prevents the entire `TimerPopover` view tree from re-rendering every second. When adding UI that needs the live countdown, observe `TickClock`, not `BreakTimer`. The `didSet` on `remaining` mirrors action-boundary changes into `clock.remaining` so the two stay in sync.

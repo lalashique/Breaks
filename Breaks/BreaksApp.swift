@@ -76,6 +76,10 @@ final class BreaksAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificati
         UNUserNotificationCenter.current().delegate = self
     }
 
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        AppUpdater.shared.start()
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         openMenuBarPopover()
         return false

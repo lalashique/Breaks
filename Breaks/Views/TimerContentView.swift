@@ -16,6 +16,8 @@ struct TimerContent: View {
     @ObservedObject var settings: TimerSettings
     @ObservedObject var projects: FocusProjectLibrary
     @ObservedObject var tasks: FocusTaskLibrary
+    @ObservedObject var profiles: FocusProfileLibrary
+    @ObservedObject var notes: DailyNoteExporter
     @Binding var showingStats: Bool
     @Binding var showingTasks: Bool
     @State private var showResetConfirm = false
@@ -86,6 +88,9 @@ struct TimerContent: View {
                 .frame(height: 0.5)
                 .padding(.top, 2)
 
+            NoteSavingStatus(profiles: profiles, notes: notes)
+            UpdateNotice()
+
             if showResetConfirm {
                 HStack(spacing: 8) {
                     Text("Reset today's blocks, focus, and cycle?")
@@ -120,6 +125,10 @@ struct TimerContent: View {
                         }
                     }
                     Spacer()
+                    if !profiles.profiles.isEmpty {
+                        ProfileMenu(timer: timer, profiles: profiles)
+                        Spacer()
+                    }
                     FooterLink(title: "Quit", systemImage: "power") {
                         NSApp.terminate(nil)
                     }

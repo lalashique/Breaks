@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleExecutable</key><string>Breaks</string>
+	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>CFBundleIdentifier</key><string>set-by-build</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleName</key><string>Breaks</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>set-by-build</string>
+	<key>CFBundleVersion</key><string>set-by-build</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+	<key>LSMinimumSystemVersion</key><string>13.0</string>
+	<key>LSUIElement</key><true/>
+	<key>NSCalendarsUsageDescription</key><string>Breaks logs your completed focus sessions to your calendar.</string>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key><string>Breaks logs your completed focus sessions to your calendar.</string>
+	<key>SUFeedURL</key><string></string>
+	<key>SUPublicEDKey</key><string>set-by-build</string>
+	<key>SUEnableInstallerLauncherService</key><true/>
+	<key>SUEnableAutomaticChecks</key><true/>
+	<key>SUScheduledCheckInterval</key><integer>86400</integer>
+	<key>SUAllowsAutomaticUpdates</key><false/>
+	<key>SUAutomaticallyUpdate</key><false/>
+	<key>SUVerifyUpdateBeforeExtraction</key><true/>
+	<key>SURequireSignedFeed</key><true/>
+</dict>
+</plist>

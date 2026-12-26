@@ -40,6 +40,8 @@ struct TimerPopover: View {
                              settings: settings,
                              projects: timer.projects,
                              tasks: timer.tasks,
+                             profiles: timer.profiles,
+                             notes: timer.notes,
                              showingStats: $showingStats,
                              showingTasks: $showingTasks)
                     .transition(pageTransition(forward: false))
@@ -55,6 +57,7 @@ struct TimerPopover: View {
         .preferredColorScheme(.dark)
         .onAppear {
             PopoverPresence.isOpen = true
+            timer.notes.flush()
         }
         .onDisappear {
             PopoverPresence.isOpen = false

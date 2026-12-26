@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-26
+
+First release of this fork.
+
+- Updates: Breaks checks for a new version once a day, shows a quiet line in the popover, and installs it only after you agree. Check by hand or turn the daily check off in Settings → More → Updates.
+- Profiles, such as Work and Personal: each one can save finished focus blocks to the daily note of its own Obsidian vault, under a heading you choose. Set them up in Settings → Profiles and switch in the popover. Text already in a note is never changed.
 - Tasks: a list with project tags and estimated sessions. Pick a task to focus on it; finished sessions count toward it. Reorder tasks from their "…" menu.
 - History is no longer trimmed. Daily counts used to be kept for 120 days and focus blocks for 30. Focus blocks now live in their own file.
 - A block you never rate is logged as Good when the next one finishes or the app quits, instead of losing its minutes.

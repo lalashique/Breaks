@@ -22,6 +22,8 @@ enum TimerStorageKey {
     static let completedWorkSessions = "completedWorkSessions"
     static let flowBudget = "flowBudget"
     static let flowBreakDuration = "flowBreakDuration"
+    static let blockStart = "blockStart"
+    static let blockProfileID = "blockProfileID"
 }
 
 enum SettingsStorageKey {

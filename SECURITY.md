@@ -1,6 +1,8 @@
 # Security
 
-Breaks is a sandboxed macOS app with no network access, no accounts, no telemetry, and no third-party dependencies. The attack surface is small on purpose.
+> This is a fork. For problems in the parts it adds (flow, tasks, history file, Obsidian, updates), use [this fork's issues](https://github.com/lalashique/Breaks/issues) without exploit details. The contacts below belong to the original author.
+
+Breaks is a sandboxed macOS app with no accounts and no telemetry. Its only third-party dependency is [Sparkle](https://sparkle-project.org), which is also the only thing that uses the network: it checks for updates and downloads one after you agree. The update feed and every download must be signed with our key. The attack surface is small on purpose.
 
 ## Reporting a vulnerability
 
